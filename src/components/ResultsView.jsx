@@ -1,11 +1,13 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
+import { isPdfPage, renderPdfUrlPage } from '@/lib/pdfRenderer';
 import { summarizeQuestions } from '@/lib/regression';
 
 export default function ResultsView({
   activeResult,
   isScanning,
+  scanProgress,
   onResolveQuestion,
   onNavigate
 }) {
@@ -15,27 +17,101 @@ export default function ResultsView({
   const [zoom, setZoom] = useState(1);
   const [fontScale, setFontScale] = useState(1);
   const [fullscreen, setFullscreen] = useState(false);
+  const [pdfRenderState, setPdfRenderState] = useState({
+    url: null,
+    loading: false,
+    error: null,
+    numPages: 0
+  });
+  const [pageDims, setPageDims] = useState({ w: 600, h: 800 });
+  const [imgFailed, setImgFailed] = useState(false);
 
   const paperViewRef = useRef(null);
   const paperStageRef = useRef(null);
+  const paperImgRef = useRef(null);
   const cardRefs = useRef({});
   const touchRef = useRef({ sx: null, d0: null, z0: 1 });
 
   const questions = activeResult?.questions || [];
   const pages = activeResult?.pages || [];
+  const activePageData = pages[curPage];
+  const singlePdfPage =
+    pages.length === 1 && isPdfPage(pages[0]) && pages[0]?.previewUrl ? pages[0] : null;
+  const pdfSourceUrl = singlePdfPage
+    ? singlePdfPage.previewUrl
+    : isPdfPage(activePageData) && activePageData?.previewUrl
+      ? activePageData.previewUrl
+      : null;
+  const pdfPageNumber = singlePdfPage ? curPage + 1 : 1;
+  const displayImageUrl =
+    activePageData?.isImage && activePageData?.previewUrl
+      ? activePageData.previewUrl
+      : pdfRenderState.url;
+  const hasRealImage = Boolean(displayImageUrl && !imgFailed);
+
+  const maxQuestionPage = questions.reduce((max, q) => {
+    const extraMax = (q.extraBoxes || []).reduce((m, eb) => Math.max(m, (eb.page || 0) + 1), 1);
+    return Math.max(max, (q.page || 0) + 1, extraMax);
+  }, 1);
+
   const totalPages = Math.max(
-    2,
+    1,
+    pdfRenderState.numPages || 0,
     Number(activeResult?.totalPages) || 0,
     pages.length,
-    questions.reduce((max, q) => Math.max(max, (q.page || 0) + 1), 1)
+    maxQuestionPage
   );
 
+  const resetKey = activeResult?.sessionKey || activeResult?.id;
   useEffect(() => {
     setCurPage(0);
     setSelectedQId(null);
     setFlagMode(false);
     setZoom(1);
-  }, [activeResult?.id]);
+    setPageDims({ w: 600, h: 800 });
+  }, [resetKey]);
+
+  useEffect(() => {
+    setImgFailed(false);
+    const el = paperImgRef.current;
+    if (el && el.complete && el.naturalWidth > 0 && el.naturalHeight > 0) {
+      setPageDims({ w: el.naturalWidth, h: el.naturalHeight });
+    }
+  }, [displayImageUrl]);
+
+  useEffect(() => {
+    if (!pdfSourceUrl) {
+      setPdfRenderState({ url: null, loading: false, error: null, numPages: 0 });
+      return undefined;
+    }
+
+    let cancelled = false;
+    setPdfRenderState((prev) => ({ ...prev, url: null, loading: true, error: null }));
+
+    renderPdfUrlPage(pdfSourceUrl, pdfPageNumber)
+      .then((res) => {
+        if (cancelled) return;
+        setPdfRenderState({
+          url: res.imageUrl,
+          loading: false,
+          error: null,
+          numPages: res.numPages || 0
+        });
+      })
+      .catch((err) => {
+        if (cancelled) return;
+        setPdfRenderState({
+          url: null,
+          loading: false,
+          error: err?.message || 'Could not render PDF page.',
+          numPages: 0
+        });
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [pdfSourceUrl, pdfPageNumber]);
 
   useEffect(() => {
     if (!fullscreen) return undefined;
@@ -101,9 +177,18 @@ export default function ResultsView({
     setCurPage((p) => Math.min(totalPages - 1, Math.max(0, p + delta)));
   };
 
-  const activePageData = pages[curPage];
-  const hasRealImage = Boolean(activePageData?.isImage && activePageData?.previewUrl);
   const pageQuestions = questions.filter((q) => (q.page || 0) === curPage);
+  const pageOverlays = [];
+  questions.forEach((q) => {
+    if ((q.page || 0) === curPage) {
+      pageOverlays.push({ q, box: q.box, isCont: false });
+    }
+    (q.extraBoxes || []).forEach((eb) => {
+      if ((eb?.page || 0) === curPage && Array.isArray(eb.box)) {
+        pageOverlays.push({ q, box: eb.box, isCont: true });
+      }
+    });
+  });
 
   const touchDist = (e) =>
     Math.hypot(
@@ -136,10 +221,16 @@ export default function ResultsView({
     touchRef.current.d0 = null;
   };
 
-  const renderSvgOverlayContent = (withBackgroundPaper) => {
-    const W = 600;
-    const H = 800;
+  const renderSvgOverlayContent = (withBackgroundPaper, W = 600, H = 800) => {
     const ink = '#e5484d';
+    const u = Math.max(0.5, W / 600);
+    const markFontSize = Math.round(30 * u);
+    const tagFontSize = Math.round(20 * u);
+    const qMarkFontSize = Math.round(34 * u);
+    const haloStrokeW = Math.max(4, Math.round(6 * u));
+    const inkStrokeW = Math.max(2.5, Number((4 * u).toFixed(2)));
+    const padX = 10 * u;
+    const padY = 8 * u;
 
     return (
       <>
@@ -178,26 +269,28 @@ export default function ResultsView({
         )}
 
         {/* Layer 1: Question bounding-box highlights */}
-        {pageQuestions.map((q) => {
-          const x = q.box[0] * W;
-          const y = q.box[1] * H;
-          const w = q.box[2] * W;
-          const h = q.box[3] * H;
+        {pageOverlays.map(({ q, box, isCont }, idx) => {
+          const x = box[0] * W;
+          const y = box[1] * H;
+          const w = box[2] * W;
+          const h = box[3] * H;
           const sel = q.id === selectedQId;
+          const ok = q.aw === q.av;
+          const key = `hl-${q.id}-${isCont ? `c${idx}` : 'm'}`;
 
           if (q.needs_review) {
             return (
               <rect
-                key={`hl-${q.id}`}
+                key={key}
                 x={x}
                 y={y}
                 width={w}
                 height={h}
-                rx={6}
+                rx={6 * u}
                 fill={sel ? 'rgba(245,158,11,0.22)' : 'rgba(245,158,11,0.10)'}
                 stroke="#f59e0b"
-                strokeWidth={sel ? 4 : 3}
-                strokeDasharray={sel ? undefined : '8 5'}
+                strokeWidth={(sel ? 4 : 3) * u}
+                strokeDasharray={sel ? undefined : `${8 * u} ${5 * u}`}
               />
             );
           }
@@ -205,97 +298,176 @@ export default function ResultsView({
           if (sel) {
             return (
               <rect
-                key={`hl-${q.id}`}
-                x={x + 2}
-                y={y + 2}
-                width={w - 4}
-                height={h - 4}
-                rx={6}
-                fill="rgba(56,199,72,0.14)"
-                stroke="#259632"
-                strokeWidth={4}
+                key={key}
+                x={x + 2 * u}
+                y={y + 2 * u}
+                width={Math.max(4, w - 4 * u)}
+                height={Math.max(4, h - 4 * u)}
+                rx={6 * u}
+                fill={ok ? 'rgba(56,199,72,0.14)' : 'rgba(229,72,77,0.10)'}
+                stroke={ok ? '#259632' : ink}
+                strokeWidth={4 * u}
+              />
+            );
+          }
+
+          if (!withBackgroundPaper) {
+            return (
+              <rect
+                key={key}
+                x={x + 1 * u}
+                y={y + 1 * u}
+                width={Math.max(4, w - 2 * u)}
+                height={Math.max(4, h - 2 * u)}
+                rx={6 * u}
+                fill="transparent"
+                stroke={ok ? 'rgba(37,150,50,0.30)' : 'rgba(229,72,77,0.32)'}
+                strokeDasharray={isCont ? `${7 * u} ${4 * u}` : undefined}
+                strokeWidth={1.8 * u}
               />
             );
           }
           return null;
         })}
 
-        {/* Layer 2: Red/Orange ink annotations */}
+        {/* Layer 2: Scaled Red/Orange ink annotations */}
         <g
           style={{ pointerEvents: 'none' }}
           fill="none"
           stroke={ink}
-          strokeWidth={3}
+          strokeWidth={inkStrokeW}
           strokeLinecap="round"
           strokeLinejoin="round"
         >
-          {pageQuestions.map((q) => {
-            const x = q.box[0] * W;
-            const y = q.box[1] * H;
-            const w = q.box[2] * W;
-            const h = q.box[3] * H;
+          {pageOverlays.map(({ q, box, isCont }, idx) => {
+            const x = box[0] * W;
+            const y = box[1] * H;
+            const w = box[2] * W;
+            const h = box[3] * H;
+            const labelTag = `Q${q.label || q.n}${isCont ? ' (cont.)' : ''}`;
+            const key = `ink-${q.id}-${isCont ? `c${idx}` : 'm'}`;
 
             if (q.needs_review) {
               return (
-                <text
-                  key={`ink-${q.id}`}
-                  x={x + w - 10}
-                  y={y + 28}
-                  textAnchor="end"
-                  fill="#f59e0b"
-                  stroke="none"
-                  fontSize="26"
-                  fontWeight="800"
-                >
-                  ?
-                </text>
+                <g key={key}>
+                  {!withBackgroundPaper && (
+                    <text
+                      x={x + padX}
+                      y={y + Math.min(h - padY, tagFontSize + padY)}
+                      fill="#b45309"
+                      stroke="rgba(255,255,255,0.92)"
+                      strokeWidth={haloStrokeW}
+                      paintOrder="stroke"
+                      fontSize={tagFontSize}
+                      fontWeight="800"
+                    >
+                      {labelTag}
+                    </text>
+                  )}
+                  <text
+                    x={x + w - padX}
+                    y={y + Math.min(h - padY, qMarkFontSize + 2 * u)}
+                    textAnchor="end"
+                    fill="#f59e0b"
+                    stroke="rgba(255,255,255,0.92)"
+                    strokeWidth={haloStrokeW}
+                    paintOrder="stroke"
+                    fontSize={qMarkFontSize}
+                    fontWeight="800"
+                  >
+                    ?
+                  </text>
+                </g>
               );
             }
 
+            const tickStartX = Math.max(x + padX, x + w - 42 * u);
+            const tickStartY = y + Math.min(h * 0.45, 22 * u);
+            const crossStartX = Math.max(x + padX, x + w - 34 * u);
+            const crossStartY = y + Math.min(h * 0.35, 10 * u);
+
             return (
-              <g key={`ink-${q.id}`}>
+              <g key={key}>
+                {!withBackgroundPaper && (
+                  <text
+                    x={x + padX}
+                    y={y + Math.min(h - padY, tagFontSize + padY)}
+                    fill={q.aw === q.av ? '#15803d' : ink}
+                    stroke="rgba(255,255,255,0.92)"
+                    strokeWidth={haloStrokeW}
+                    paintOrder="stroke"
+                    fontSize={tagFontSize}
+                    fontWeight="800"
+                  >
+                    {labelTag}
+                  </text>
+                )}
                 <text
-                  x={x + w - 10}
-                  y={y + h - 10}
+                  x={x + w - padX}
+                  y={y + h - padY}
                   textAnchor="end"
                   fill={ink}
-                  stroke="none"
-                  fontSize="22"
-                  fontWeight="700"
+                  stroke="rgba(255,255,255,0.94)"
+                  strokeWidth={haloStrokeW}
+                  paintOrder="stroke"
+                  fontSize={isCont ? tagFontSize : markFontSize}
+                  fontWeight="800"
                 >
-                  {q.aw}/{q.av}
+                  {isCont ? `↳ ${q.aw}/${q.av} (cont.)` : `${q.aw}/${q.av}`}
                 </text>
-                {q.aw === q.av ? (
-                  <path d={`M${x + w - 62} ${y + 18} l7 8 l15 -18`} />
-                ) : (
+                {!isCont && q.aw === q.av ? (
                   <>
                     <path
-                      d={`M${x + w - 60} ${y + 8} l16 16 M${x + w - 44} ${y + 8} l-16 16`}
+                      d={`M${tickStartX} ${tickStartY} l${9 * u} ${10 * u} l${20 * u} ${-20 * u}`}
+                      stroke="rgba(255,255,255,0.85)"
+                      strokeWidth={inkStrokeW + 3 * u}
                     />
-                    <ellipse cx={x + w * 0.42} cy={y + 63} rx={w * 0.3} ry={15} />
-                    <path d={`M${x + 44} ${y + h - 24} H${x + w * 0.55}`} />
+                    <path
+                      d={`M${tickStartX} ${tickStartY} l${9 * u} ${10 * u} l${20 * u} ${-20 * u}`}
+                      stroke={ink}
+                      strokeWidth={inkStrokeW}
+                    />
                   </>
-                )}
+                ) : !isCont ? (
+                  <>
+                    <path
+                      d={`M${crossStartX} ${crossStartY} l${19 * u} ${19 * u} M${crossStartX + 19 * u} ${crossStartY} l${-19 * u} ${19 * u}`}
+                      stroke="rgba(255,255,255,0.85)"
+                      strokeWidth={inkStrokeW + 3 * u}
+                    />
+                    <path
+                      d={`M${crossStartX} ${crossStartY} l${19 * u} ${19 * u} M${crossStartX + 19 * u} ${crossStartY} l${-19 * u} ${19 * u}`}
+                      stroke={ink}
+                      strokeWidth={inkStrokeW}
+                    />
+                    {withBackgroundPaper && (
+                      <>
+                        <ellipse cx={x + w * 0.42} cy={y + 63 * u} rx={w * 0.3} ry={15 * u} />
+                        <path d={`M${x + 44 * u} ${y + h - 24 * u} H${x + w * 0.55}`} />
+                      </>
+                    )}
+                  </>
+                ) : null}
               </g>
             );
           })}
         </g>
 
         {/* Layer 3: Clickable bounding-box hit targets */}
-        {pageQuestions.map((q) => {
-          const x = q.box[0] * W;
-          const y = q.box[1] * H;
-          const w = q.box[2] * W;
-          const h = q.box[3] * H;
+        {pageOverlays.map(({ q, box, isCont }, idx) => {
+          const x = box[0] * W;
+          const y = box[1] * H;
+          const w = box[2] * W;
+          const h = box[3] * H;
           return (
             <rect
-              key={`hit-${q.id}`}
+              key={`hit-${q.id}-${isCont ? `c${idx}` : 'm'}`}
               className={`hit${q.needs_review ? ' flag-hit' : ''}`}
               x={x}
               y={y}
               width={w}
               height={h}
-              rx={6}
+              rx={6 * u}
               onClick={() => selectQuestion(q.id, 'paper')}
             />
           );
@@ -307,6 +479,12 @@ export default function ResultsView({
   const renderQuestionCard = (q) => {
     const fl = Boolean(q.needs_review);
     const ok = q.aw === q.av;
+    const spanPages = Array.from(
+      new Set([q.page || 0, ...(q.extraBoxes || []).map((eb) => eb.page || 0)])
+    )
+      .sort((a, b) => a - b)
+      .map((p) => p + 1);
+
     return (
       <div
         key={q.id}
@@ -335,6 +513,9 @@ export default function ResultsView({
           <div>{q.why}</div>
           <div>
             Topic: {q.topic}
+            {spanPages.length > 1 && (
+              <span className="rq-pages-pill">Pages {spanPages.join(', ')}</span>
+            )}
             {fl && q.flagWhy ? (
               <>
                 {' '}
@@ -392,6 +573,38 @@ export default function ResultsView({
           )}
         </div>
       </div>
+
+      {scanProgress?.active && !isScanning && (
+        <div className="live-stream-banner">
+          <div className="live-stream-row">
+            <span>
+              <span className="live-stream-dot" />
+              {scanProgress.message || 'Streaming remaining pages...'}
+            </span>
+            <span>
+              {scanProgress.completedPages || 0} / {scanProgress.totalPages || totalPages} pages
+            </span>
+          </div>
+          <div className="live-stream-track">
+            <div
+              className="live-stream-fill"
+              style={{
+                width: `${Math.min(
+                  100,
+                  Math.max(
+                    8,
+                    Math.round(
+                      ((scanProgress.completedPages || 0) /
+                        Math.max(1, scanProgress.totalPages || totalPages)) *
+                        100
+                    )
+                  )
+                )}%`
+              }}
+            />
+          </div>
+        </div>
+      )}
 
       <div className="results-layout">
         <div className="marked-pdf-panel">
@@ -452,20 +665,40 @@ export default function ResultsView({
                     ref={paperStageRef}
                     style={{ width: `${zoom * 100}%` }}
                   >
-                    {hasRealImage ? (
+                    {pdfRenderState.loading && !displayImageUrl ? (
+                      <div className="pdf-loading-state" style={{ minHeight: 420 }}>
+                        <div className="spinner-ring" />
+                        <div style={{ fontWeight: 700, fontSize: '0.9rem', color: 'var(--text-secondary)' }}>
+                          Rendering page {curPage + 1}...
+                        </div>
+                      </div>
+                    ) : hasRealImage ? (
                       <div className="paper-canvas-stack">
                         <img
+                          ref={paperImgRef}
                           className="paper-bg-img"
-                          src={activePageData.previewUrl}
+                          src={displayImageUrl}
                           alt={`Exam page ${curPage + 1}`}
+                          onLoad={(e) => {
+                            const nw = e.currentTarget.naturalWidth;
+                            const nh = e.currentTarget.naturalHeight;
+                            if (nw > 0 && nh > 0) {
+                              setPageDims({ w: nw, h: nh });
+                            }
+                          }}
+                          onError={() => setImgFailed(true)}
                         />
-                        <svg className="paper-overlay-svg" viewBox="0 0 600 800">
-                          {renderSvgOverlayContent(false)}
+                        <svg
+                          className="paper-overlay-svg"
+                          viewBox={`0 0 ${pageDims.w} ${pageDims.h}`}
+                          preserveAspectRatio="none"
+                        >
+                          {renderSvgOverlayContent(false, pageDims.w, pageDims.h)}
                         </svg>
                       </div>
                     ) : (
                       <svg className="paper-svg" viewBox="0 0 600 800">
-                        {renderSvgOverlayContent(true)}
+                        {renderSvgOverlayContent(true, 600, 800)}
                       </svg>
                     )}
                   </div>

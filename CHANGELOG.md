@@ -1,5 +1,17 @@
 # SnapMark Changelog
 
+## [1.1.0] - 2026-12-04 (`v1.1-stable-baseline`)
+
+### Reliability, PDF Preview & Grading Upgrades
+- **Client-Side PDF Page Renderer (`pdfRenderer.js`)**: Renders multi-page uploaded PDFs (up to 30 pages) into white-backed JPEG previews using `pdfjs-dist` + `public/pdf.worker.min.mjs`, and fetches/renders previously saved Supabase PDF pages on demand.
+- **Dark Mode Preview Fix (`globals.css`)**: Resolved CSS specificity override where `body.dark .pdf-sheet-preview` hid `.pdf-sheet-preview.ready`.
+- **Precision Overlay Localization & Proportional Mark Scaling**:
+  - Upgraded grading schema (`gradingSchema.js`) to Gemini native `box_2d` `[ymin, xmin, ymax, xmax]` (`0–1000` integers) and dynamic image aspect-ratio synchronization.
+  - Scaled SVG marks (`aw/av`), question tags (`Q-label`), checkmarks, crosses, `?` flags, and halos proportionally to page width (`u = W / 600`) so marks stay clear and larger than page text on both phone photos and PDFs.
+- **Parallel Streaming & Multi-Page Essay Continuations**:
+  - Raised grading batch concurrency to `4` (`MAX_BATCH_CONCURRENCY = 4`) and added progressive NDJSON streaming (`POST /api/papers/grade?stream=1`) with live progress banner in `ResultsView.jsx`.
+  - Added 1-page batch overlap context, `is_continuation` / `continuation_pages` schema fields, cross-batch essay reconciliation, and `(cont.)` multi-page paper overlays for EFL / long-answer scripts.
+
 ## v1.0.0 — Phases 1–5 Complete Baseline (`v1.0-phase5-baseline`)
 
 ### Core Features Implemented

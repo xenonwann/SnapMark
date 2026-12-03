@@ -4,6 +4,12 @@ const nextConfig = {
     unoptimized: true
   },
   webpack: (config, { dev }) => {
+    config.resolve = config.resolve || {};
+    config.resolve.alias = {
+      ...(config.resolve.alias || {}),
+      canvas: false
+    };
+
     if (dev) {
       config.watchOptions = {
         ...config.watchOptions,

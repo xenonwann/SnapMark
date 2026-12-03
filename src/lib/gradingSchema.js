@@ -80,7 +80,7 @@ export const GRADE_PAPER_JSON_SCHEMA = {
     },
     questions: {
       type: 'array',
-      description: 'Per-question grading breakdown with normalized [0,1] bounding boxes',
+      description: 'Per-question grading breakdown with Gemini native [ymin, xmin, ymax, xmax] box_2d coordinates on 0-1000 scale',
       items: {
         type: 'object',
         additionalProperties: false,
@@ -88,10 +88,9 @@ export const GRADE_PAPER_JSON_SCHEMA = {
           'question_number',
           'question_label',
           'page_index',
-          'bbox_x',
-          'bbox_y',
-          'bbox_w',
-          'bbox_h',
+          'box_2d',
+          'is_continuation',
+          'continuation_pages',
           'title',
           'topic',
           'student_answer',
@@ -111,12 +110,34 @@ export const GRADE_PAPER_JSON_SCHEMA = {
           },
           page_index: {
             type: 'integer',
-            description: '0-based page index where the student answer appears'
+            description: 'Exact 0-based page_index integer matching the PAGE_INDEX header where this answer starts or appears'
           },
-          bbox_x: { type: 'number', description: 'Normalized left coordinate in [0, 1]' },
-          bbox_y: { type: 'number', description: 'Normalized top coordinate in [0, 1]' },
-          bbox_w: { type: 'number', description: 'Normalized width in [0, 1]' },
-          bbox_h: { type: 'number', description: 'Normalized height in [0, 1]' },
+          box_2d: {
+            type: 'array',
+            items: { type: 'integer' },
+            description: 'Tight 2D bounding box [ymin, xmin, ymax, xmax] normalized to 0-1000 integers around ONLY the question label and student answer area on page_index (0=top/left, 1000=bottom/right)'
+          },
+          is_continuation: {
+            type: 'boolean',
+            description: 'True when this entry is unlabelled continuation handwriting of an essay/question started on an earlier page'
+          },
+          continuation_pages: {
+            type: 'array',
+            description: 'Additional pages within this batch where this same answer/essay continues without a new question number',
+            items: {
+              type: 'object',
+              additionalProperties: false,
+              required: ['page_index', 'box_2d'],
+              properties: {
+                page_index: { type: 'integer' },
+                box_2d: {
+                  type: 'array',
+                  items: { type: 'integer' },
+                  description: 'Tight 2D bounding box [ymin, xmin, ymax, xmax] normalized to 0-1000 integers covering the continued answer lines on this page'
+                }
+              }
+            }
+          },
           title: { type: 'string' },
           topic: { type: 'string' },
           student_answer: { type: 'string' },
@@ -179,31 +200,124 @@ function clamp01(val, fallback) {
   return Math.max(0, Math.min(1, num));
 }
 
-export function normalizeGradedQuestions(rawQuestions = [], totalPages = 1) {
+export function normalizeSingleBox2d(rawBox, fallbackIdx = 0) {
+  if (Array.isArray(rawBox) && rawBox.length === 4) {
+    const nums = rawBox.map((v) => Number(v));
+    if (nums.every((n) => Number.isFinite(n))) {
+      const isMilliScale = nums.some((n) => n > 1);
+      const scale = isMilliScale ? 1000 : 1;
+      const y1 = Math.max(0, Math.min(1, nums[0] / scale));
+      const x1 = Math.max(0, Math.min(1, nums[1] / scale));
+      const y2 = Math.max(0, Math.min(1, nums[2] / scale));
+      const x2 = Math.max(0, Math.min(1, nums[3] / scale));
+
+      const ymin = Math.min(y1, y2);
+      const ymax = Math.max(y1, y2);
+      const xmin = Math.min(x1, x2);
+      const xmax = Math.max(x1, x2);
+
+      let x = xmin;
+      let y = ymin;
+      let w = Math.max(0.08, xmax - xmin);
+      let h = Math.max(0.05, ymax - ymin);
+
+      if (x + w > 1) w = Math.max(0.08, 1 - x);
+      if (y + h > 1) h = Math.max(0.05, 1 - y);
+      if (x + w > 1) x = Math.max(0, 1 - w);
+      if (y + h > 1) y = Math.max(0, 1 - h);
+      return [
+        Number(x.toFixed(4)),
+        Number(y.toFixed(4)),
+        Number(w.toFixed(4)),
+        Number(h.toFixed(4))
+      ];
+    }
+  }
+  const fy = 0.1 + ((fallbackIdx % 4) * 0.2);
+  return [0.06, Number(fy.toFixed(4)), 0.88, 0.18];
+}
+
+function extractNormalizedBox(q, idx) {
+  if (Array.isArray(q?.box_2d) && q.box_2d.length === 4) {
+    return normalizeSingleBox2d(q.box_2d, idx);
+  }
+
+  const rawCoords = [q?.bbox_x, q?.bbox_y, q?.bbox_w, q?.bbox_h].map((v) => Number(v));
+  const useMilli = rawCoords.some((n) => Number.isFinite(n) && n > 1);
+  const div = useMilli ? 1000 : 1;
+
+  let x = clamp01(Number.isFinite(rawCoords[0]) ? rawCoords[0] / div : NaN, 0.06);
+  let y = clamp01(Number.isFinite(rawCoords[1]) ? rawCoords[1] / div : NaN, 0.1 + ((idx % 4) * 0.2));
+  let w = clamp01(Number.isFinite(rawCoords[2]) ? rawCoords[2] / div : NaN, 0.88);
+  let h = clamp01(Number.isFinite(rawCoords[3]) ? rawCoords[3] / div : NaN, 0.18);
+
+  w = Math.max(0.08, w);
+  h = Math.max(0.05, h);
+  if (x + w > 1) {
+    x = Math.max(0, 1 - w);
+    if (x + w > 1) w = 1 - x;
+  }
+  if (y + h > 1) {
+    y = Math.max(0, 1 - h);
+    if (y + h > 1) h = 1 - y;
+  }
+  return [
+    Number(x.toFixed(4)),
+    Number(y.toFixed(4)),
+    Number(w.toFixed(4)),
+    Number(h.toFixed(4))
+  ];
+}
+
+function resolveAllowedPageIndex(rawPageIdx, maxPageIdx, allowedPageIndices, allowedSet) {
+  let page = Math.max(0, Math.min(maxPageIdx, Math.round(Number(rawPageIdx) || 0)));
+  if (allowedSet && !allowedSet.has(page)) {
+    const localOffset = allowedPageIndices[page];
+    page = Number.isInteger(localOffset) ? localOffset : allowedPageIndices[0];
+  }
+  return page;
+}
+
+export function normalizeGradedQuestions(
+  rawQuestions = [],
+  totalPages = 1,
+  allowedPageIndices = null
+) {
   const maxPageIdx = Math.max(0, (Number(totalPages) || 1) - 1);
+  const allowedSet =
+    Array.isArray(allowedPageIndices) && allowedPageIndices.length > 0
+      ? new Set(allowedPageIndices)
+      : null;
 
   return (Array.isArray(rawQuestions) ? rawQuestions : []).map((q, idx) => {
     const av = Math.max(1, Math.round(Number(q?.available_marks) || 1));
     const aw = Math.max(0, Math.min(av, Math.round(Number(q?.awarded_marks) || 0)));
 
-    let x = clamp01(q?.bbox_x, 0.06);
-    let y = clamp01(q?.bbox_y, 0.1 + ((idx % 4) * 0.2));
-    let w = clamp01(q?.bbox_w, 0.88);
-    let h = clamp01(q?.bbox_h, 0.18);
+    const box = extractNormalizedBox(q, idx);
+    const page = resolveAllowedPageIndex(
+      q?.page_index,
+      maxPageIdx,
+      allowedPageIndices,
+      allowedSet
+    );
 
-    w = Math.max(0.08, w);
-    h = Math.max(0.06, h);
-    if (x + w > 1) {
-      x = Math.max(0, 1 - w);
-      if (x + w > 1) w = 1 - x;
-    }
-    if (y + h > 1) {
-      y = Math.max(0, 1 - h);
-      if (y + h > 1) h = 1 - y;
+    const extraBoxes = [];
+    const seenExtraPages = new Set([page]);
+    if (Array.isArray(q?.continuation_pages)) {
+      for (const cp of q.continuation_pages) {
+        if (!cp || cp.page_index === undefined || cp.page_index === null) continue;
+        const cpPage = Math.round(Number(cp.page_index));
+        if (!Number.isFinite(cpPage) || cpPage < 0 || cpPage > maxPageIdx) continue;
+        if (allowedSet && !allowedSet.has(cpPage)) continue;
+        if (seenExtraPages.has(cpPage)) continue;
+        seenExtraPages.add(cpPage);
+        extraBoxes.push({
+          page: cpPage,
+          box: normalizeSingleBox2d(cp.box_2d, 0)
+        });
+      }
     }
 
-    const pageRaw = Math.round(Number(q?.page_index) || 0);
-    const page = Math.max(0, Math.min(maxPageIdx, pageRaw));
     const label = String(q?.question_label || q?.question_number || idx + 1).trim();
     const needsReview = Boolean(q?.needs_review);
 
@@ -212,12 +326,9 @@ export function normalizeGradedQuestions(rawQuestions = [], totalPages = 1) {
       n: Math.max(1, Math.round(Number(q?.question_number) || idx + 1)),
       label,
       page,
-      box: [
-        Number(x.toFixed(4)),
-        Number(y.toFixed(4)),
-        Number(w.toFixed(4)),
-        Number(h.toFixed(4))
-      ],
+      box,
+      extraBoxes,
+      isContinuation: Boolean(q?.is_continuation),
       aw,
       av,
       st: aw === av ? 'correct' : aw > 0 ? 'partial' : 'incorrect',

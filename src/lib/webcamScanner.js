@@ -170,8 +170,10 @@ export async function captureCleanedPage(
 
 export function buildQueuedPageFromFile(file, source = 'upload') {
   const isImage = Boolean(file?.type?.startsWith('image/'));
+  const isPdf = file?.type === 'application/pdf' || /\.pdf$/i.test(file?.name || '');
+  const mimeType = file?.type || (isPdf ? 'application/pdf' : 'application/octet-stream');
   const previewUrl =
-    isImage && typeof URL !== 'undefined' && typeof URL.createObjectURL === 'function'
+    (isImage || isPdf) && typeof URL !== 'undefined' && typeof URL.createObjectURL === 'function'
       ? URL.createObjectURL(file)
       : null;
 
@@ -179,7 +181,7 @@ export function buildQueuedPageFromFile(file, source = 'upload') {
     id: `pg-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
     file,
     name: file.name,
-    mimeType: file.type || 'application/octet-stream',
+    mimeType,
     previewUrl,
     isImage,
     source

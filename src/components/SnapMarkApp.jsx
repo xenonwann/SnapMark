@@ -17,6 +17,7 @@ import {
   PREVERIFIED_SCHEMES,
   findMatchingScheme
 } from '@/lib/markingScheme';
+import { isPdfFile, renderPdfFileToQueuedPages } from '@/lib/pdfRenderer';
 import {
   buildQueuedPageFromFile,
   compressImageFile,
@@ -130,6 +131,12 @@ export default function SnapMarkApp() {
 
   const [activeResult, setActiveResult] = useState(null);
   const [isScanning, setIsScanning] = useState(false);
+  const [scanProgress, setScanProgress] = useState({
+    active: false,
+    completedPages: 0,
+    totalPages: 0,
+    message: ''
+  });
   const [detectedCandidateName, setDetectedCandidateName] = useState('');
 
   const [authUser, setAuthUser] = useState(null);
@@ -463,12 +470,48 @@ export default function SnapMarkApp() {
     }
   };
 
+  const isPreviewUrlInUse = (url) => {
+    if (!url) return false;
+    if ((activeResult?.pages || []).some((pg) => pg?.previewUrl === url)) return true;
+    return history.some((item) => (item?.pages || []).some((pg) => pg?.previewUrl === url));
+  };
+
+  const safeRevokePagePreview = (page) => {
+    if (!page?.previewUrl || isPreviewUrlInUse(page.previewUrl)) return;
+    revokePagePreview(page);
+  };
+
   const handleAddFiles = async (files) => {
-    const compressedFiles = await Promise.all(
-      files.map((file) => compressImageFile(file))
-    );
-    const built = compressedFiles.map((file) => buildQueuedPageFromFile(file, 'upload'));
-    appendPagesToQueue(built, 'Added');
+    let remaining = Math.max(0, MAX_EXAM_PAGES - queuedPages.length);
+    if (remaining <= 0) {
+      showToast(`Submission limit is ${MAX_EXAM_PAGES} pages.`);
+      return;
+    }
+
+    const built = [];
+    for (const file of files) {
+      if (remaining <= 0) break;
+      if (isPdfFile(file)) {
+        showToast('Rendering PDF pages for preview...');
+        try {
+          const pdfPages = await renderPdfFileToQueuedPages(file, { maxPages: remaining });
+          if (pdfPages.length > 0) {
+            built.push(...pdfPages);
+            remaining = Math.max(0, remaining - pdfPages.length);
+            continue;
+          }
+        } catch {
+          // Fall back to keeping raw PDF file queued if client rendering fails.
+        }
+      }
+      const processed = await compressImageFile(file);
+      built.push(buildQueuedPageFromFile(processed, 'upload'));
+      remaining = Math.max(0, remaining - 1);
+    }
+
+    if (built.length > 0) {
+      appendPagesToQueue(built, 'Added');
+    }
   };
 
   const handleAddWebcamPages = (pages) => {
@@ -476,7 +519,7 @@ export default function SnapMarkApp() {
   };
 
   const handleLoadDemoPaper = () => {
-    queuedPages.forEach(revokePagePreview);
+    queuedPages.forEach(safeRevokePagePreview);
     const demoFile = createDemoPaperFile();
     const demoPage = buildQueuedPageFromFile(demoFile, 'demo');
     setQueuedPages([demoPage]);
@@ -525,7 +568,7 @@ export default function SnapMarkApp() {
   const handleRemoveQueuedPage = (id) => {
     setQueuedPages((prev) => {
       const target = prev.find((p) => p.id === id);
-      if (target) revokePagePreview(target);
+      if (target) safeRevokePagePreview(target);
       const next = prev.filter((p) => p.id !== id);
       if (next.length === 0) {
         setDetectState(DEFAULT_DETECT);
@@ -535,7 +578,7 @@ export default function SnapMarkApp() {
   };
 
   const handleClearQueuedPages = () => {
-    queuedPages.forEach(revokePagePreview);
+    queuedPages.forEach(safeRevokePagePreview);
     setQueuedPages([]);
     setDetectState(DEFAULT_DETECT);
   };
@@ -571,6 +614,7 @@ export default function SnapMarkApp() {
     const submissionPages = queuedPages.map((pg) => ({
       id: pg.id,
       name: pg.name,
+      mimeType: pg.mimeType || pg.file?.type || 'application/octet-stream',
       isImage: pg.isImage,
       previewUrl: pg.previewUrl
     }));
@@ -580,6 +624,7 @@ export default function SnapMarkApp() {
 
     setActiveResult({
       id: newId,
+      sessionKey: newId,
       historyId: newId,
       headerLabel,
       titleLabel: isTeacher ? `${headerLabel} • Student: ${candidateName}` : headerLabel,
@@ -588,6 +633,12 @@ export default function SnapMarkApp() {
       pages: submissionPages
     });
 
+    setScanProgress({
+      active: !isDemoSubmission,
+      completedPages: 0,
+      totalPages: submissionPages.length,
+      message: 'Sending pages to Gemini AI...'
+    });
     setIsScanning(true);
     navigateTo('results');
 
@@ -662,20 +713,87 @@ export default function SnapMarkApp() {
         })
       );
 
-      const [res, uploadedPages] = await Promise.all([
-        fetch('/api/papers/grade', {
-          method: 'POST',
-          body: fd
-        }),
-        uploadPromise
-      ]);
-      const payload = await res.json();
+      const res = await fetch('/api/papers/grade?stream=1', {
+        method: 'POST',
+        body: fd
+      });
+
+      const contentType = res.headers.get('content-type') || '';
+      let payload = null;
+
+      if (contentType.includes('application/x-ndjson') && res.body) {
+        const reader = res.body.getReader();
+        const decoder = new TextDecoder();
+        let buffer = '';
+
+        const handleStreamEvent = (evt) => {
+          if (!evt || typeof evt !== 'object') return;
+          if (evt.type === 'progress') {
+            const partialQuestions = Array.isArray(evt.questions) ? evt.questions : [];
+            const candUpper = (evt.candidateName || candidateName).toUpperCase();
+            setIsScanning(false);
+            setActiveResult((prev) => ({
+              id: prev?.id || newId,
+              sessionKey: prev?.sessionKey || newId,
+              historyId: prev?.historyId || newId,
+              headerLabel,
+              titleLabel: isTeacher ? `${headerLabel} • Student: ${candUpper}` : headerLabel,
+              candidateLabel: `CANDIDATE: ${candUpper}`,
+              questions: partialQuestions,
+              pages: submissionPages,
+              totalPages: evt.totalPages || submissionPages.length,
+              model: evt.model || prev?.model,
+              summaryNotes: evt.summaryNotes || prev?.summaryNotes
+            }));
+            setScanProgress({
+              active: evt.completedBatches < evt.totalBatches,
+              completedPages: evt.completedPages || 0,
+              totalPages: evt.totalPages || submissionPages.length,
+              message: `Live grading: ${evt.completedPages || 0} / ${evt.totalPages || submissionPages.length} pages ready...`
+            });
+          } else if (evt.type === 'status') {
+            setScanProgress((prev) => ({
+              ...prev,
+              active: true,
+              message: evt.message || prev.message
+            }));
+          } else if (evt.type === 'done') {
+            payload = evt;
+          } else if (evt.type === 'error') {
+            throw new Error(evt.error || 'Gemini grading failed.');
+          }
+        };
+
+        while (true) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          buffer += decoder.decode(value, { stream: true });
+          const lines = buffer.split('\n');
+          buffer = lines.pop() || '';
+          for (const line of lines) {
+            const trimmed = line.trim();
+            if (!trimmed) continue;
+            handleStreamEvent(JSON.parse(trimmed));
+          }
+        }
+        const trailing = buffer.trim();
+        if (trailing) {
+          handleStreamEvent(JSON.parse(trailing));
+        }
+      } else {
+        payload = await res.json();
+      }
+
+      const uploadedPages = await uploadPromise;
 
       if (!res.ok || !payload?.ok) {
         throw new Error(payload?.error || 'Gemini grading failed.');
       }
 
       let gradedQuestions = Array.isArray(payload.questions) ? payload.questions : [];
+      const originalExtrasByKey = new Map(
+        gradedQuestions.map((q) => [`${q.n}::${q.label}`, q.extraBoxes || []])
+      );
       const summary = payload.summary || summarizeQuestions(gradedQuestions);
       const finalCand = (payload.candidateName || candidateName).toUpperCase();
       const targetSubject = targetFolder ? targetFolder.name : subj;
@@ -716,7 +834,13 @@ export default function SnapMarkApp() {
           persistedId = savePayload.submissionId || persistedId;
           persistedMode = savePayload.persisted || 'local';
           if (Array.isArray(savePayload.questions) && savePayload.questions.length > 0) {
-            gradedQuestions = savePayload.questions;
+            gradedQuestions = savePayload.questions.map((sq, idx) => ({
+              ...sq,
+              extraBoxes:
+                originalExtrasByKey.get(`${sq.n}::${sq.label}`) ||
+                gradedQuestions[idx]?.extraBoxes ||
+                []
+            }));
           }
           if (savePayload.snapshot) {
             setProgressSnapshots((prev) => [...prev, savePayload.snapshot]);
@@ -758,6 +882,7 @@ export default function SnapMarkApp() {
       });
       setActiveResult({
         id: persistedId,
+        sessionKey: newId,
         historyId: persistedId,
         headerLabel,
         titleLabel: isTeacher ? `${headerLabel} • Student: ${finalCand}` : headerLabel,
@@ -768,6 +893,7 @@ export default function SnapMarkApp() {
         model: payload.model,
         summaryNotes: payload.summaryNotes
       });
+      setScanProgress({ active: false, completedPages: 0, totalPages: 0, message: '' });
       setIsScanning(false);
       showToast(
         `Graded with Gemini (${payload.model}): ${summary.awarded}/${summary.available} (${summary.percent}%)${
@@ -775,6 +901,7 @@ export default function SnapMarkApp() {
         }`
       );
     } catch (err) {
+      setScanProgress({ active: false, completedPages: 0, totalPages: 0, message: '' });
       setIsScanning(false);
       navigateTo('grader');
       showToast(err?.message || 'Could not grade paper. Please retry.');
@@ -1172,6 +1299,7 @@ export default function SnapMarkApp() {
               <ResultsView
                 activeResult={activeResult}
                 isScanning={isScanning}
+                scanProgress={scanProgress}
                 onResolveQuestion={handleResolveQuestion}
                 onNavigate={navigateTo}
               />
