@@ -65,7 +65,7 @@ export default function FoldersView({
             (Layer 2).
           </p>
         </div>
-        <button type="button" className="primary-btn" onClick={onTriggerCreateSubject}>
+        <button type="button" className="primary-btn" onClick={() => onTriggerCreateSubject('folders')}>
           + New Subject Folder
         </button>
       </div>
@@ -77,7 +77,7 @@ export default function FoldersView({
             <button
               type="button"
               className="mini-icon-btn"
-              onClick={onTriggerCreateSubject}
+              onClick={() => onTriggerCreateSubject('folders')}
               title="Add Subject Folder"
             >
               + Folder
@@ -106,7 +106,7 @@ export default function FoldersView({
                       title="New Sub-folder (Variant/Paper)"
                       onClick={(e) => {
                         e.stopPropagation();
-                        onTriggerCreateVariant(folder.id);
+                        onTriggerCreateVariant(folder.id, 'folders');
                       }}
                     >
                       +
@@ -132,7 +132,14 @@ export default function FoldersView({
                         );
                       })}
                       {creatingVariantForFolderId === folder.id && (
-                        <div style={{ padding: '3px 4px' }}>
+                        <form
+                          className="inline-folder-form"
+                          style={{ padding: '3px 4px' }}
+                          onSubmit={(e) => {
+                            e.preventDefault();
+                            onCommitCreateVariant(folder.id, variantDraft);
+                          }}
+                        >
                           <input
                             ref={variantInputRef}
                             className="inline-folder-input"
@@ -140,15 +147,21 @@ export default function FoldersView({
                             value={variantDraft}
                             onChange={(e) => setVariantDraft(e.target.value)}
                             onKeyDown={(e) => {
-                              if (e.key === 'Enter') {
-                                onCommitCreateVariant(folder.id, variantDraft);
-                              } else if (e.key === 'Escape') {
-                                onCancelCreateVariant();
-                              }
+                              if (e.key === 'Escape') onCancelCreateVariant();
                             }}
-                            onBlur={() => onCommitCreateVariant(folder.id, variantDraft)}
                           />
-                        </div>
+                          <button type="submit" className="inline-folder-btn save">
+                            Add
+                          </button>
+                          <button
+                            type="button"
+                            className="inline-folder-btn"
+                            onClick={onCancelCreateVariant}
+                            aria-label="Cancel sub-folder"
+                          >
+                            ✕
+                          </button>
+                        </form>
                       )}
                     </div>
                   )}
@@ -157,7 +170,14 @@ export default function FoldersView({
             })}
 
             {creatingSubjectFolder && (
-              <div style={{ padding: '4px 6px' }}>
+              <form
+                className="inline-folder-form"
+                style={{ padding: '4px 6px' }}
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  onCommitCreateSubject(subjectDraft);
+                }}
+              >
                 <input
                   ref={subjectInputRef}
                   className="inline-folder-input"
@@ -165,15 +185,21 @@ export default function FoldersView({
                   value={subjectDraft}
                   onChange={(e) => setSubjectDraft(e.target.value)}
                   onKeyDown={(e) => {
-                    if (e.key === 'Enter') {
-                      onCommitCreateSubject(subjectDraft);
-                    } else if (e.key === 'Escape') {
-                      onCancelCreateSubject();
-                    }
+                    if (e.key === 'Escape') onCancelCreateSubject();
                   }}
-                  onBlur={() => onCommitCreateSubject(subjectDraft)}
                 />
-              </div>
+                <button type="submit" className="inline-folder-btn save">
+                  Add
+                </button>
+                <button
+                  type="button"
+                  className="inline-folder-btn"
+                  onClick={onCancelCreateSubject}
+                  aria-label="Cancel folder"
+                >
+                  ✕
+                </button>
+              </form>
             )}
           </div>
         </div>
@@ -205,7 +231,7 @@ export default function FoldersView({
                   <button
                     type="button"
                     className="secondary-btn qbtn"
-                    onClick={() => onTriggerCreateVariant(activeFolder.id)}
+                    onClick={() => onTriggerCreateVariant(activeFolder.id, 'folders')}
                   >
                     + New Sub-folder in {activeFolder.name}
                   </button>

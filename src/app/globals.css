@@ -433,16 +433,55 @@ body.dark .subfolder-row.active {
   color: var(--accent);
 }
 
+.inline-folder-form {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
 .inline-folder-input {
+  flex: 1;
+  min-width: 0;
   width: 100%;
   background: var(--bg-surface);
   border: 1px solid var(--accent);
   border-radius: 5px;
-  padding: 3px 7px;
+  padding: 4px 7px;
   font-size: 0.82rem;
   font-weight: 600;
   color: var(--text-primary);
   outline: none;
+}
+
+.inline-folder-btn {
+  flex-shrink: 0;
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  background: var(--bg-surface-2);
+  color: var(--text-primary);
+  font-size: 0.74rem;
+  font-weight: 700;
+  padding: 4px 7px;
+  cursor: pointer;
+}
+
+.inline-folder-btn.save {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #fff;
+}
+
+.empty-state-box {
+  padding: 28px 18px;
+  text-align: center;
+  border: 1.5px dashed var(--border);
+  border-radius: var(--radius-md);
+  color: var(--text-secondary);
+  font-size: 0.9rem;
+}
+
+.empty-state-box p {
+  margin: 0 0 12px;
 }
 
 /* Progress Subject Submenu */

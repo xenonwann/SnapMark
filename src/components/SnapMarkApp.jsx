@@ -1,17 +1,13 @@
 'use client';
 
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { INITIAL_FOLDERS, MAX_EXAM_PAGES } from '@/lib/mockData';
 import {
-  CLASS_STUDENTS,
-  INITIAL_FOLDERS,
-  INITIAL_HISTORY,
-  MAX_EXAM_PAGES,
-  SUBJECTS_DATA,
-  createDemoPaperFile,
-  createDemoQuestions,
-  getSubjectComponents
-} from '@/lib/mockData';
-import { buildLiveSubjectsData, computeChapterMastery } from '@/lib/progress';
+  buildClassStudentsFromHistory,
+  buildLiveSubjectsData,
+  computeChapterMastery,
+  getRealSubjectVariants
+} from '@/lib/progress';
 import { summarizeQuestions } from '@/lib/regression';
 import {
   PREVERIFIED_SCHEMES,
@@ -46,7 +42,28 @@ import MarkingSchemeModal from './MarkingSchemeModal';
 
 const CUSTOM_SCHEMES_STORAGE_KEY = 'snapmark_custom_schemes_v1';
 const LOCAL_SUBMISSIONS_STORAGE_KEY = 'snapmark_submissions_v1';
-const SEED_HISTORY_IDS = new Set(['h1', 'h2', 'h3', 'h4', 'h5', 'h6']);
+const LOCAL_FOLDERS_STORAGE_KEY = 'snapmark_folders_v1';
+
+function loadLocalFolders() {
+  if (typeof window === 'undefined') return INITIAL_FOLDERS;
+  try {
+    const raw = window.localStorage.getItem(LOCAL_FOLDERS_STORAGE_KEY);
+    if (!raw) return INITIAL_FOLDERS;
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) && parsed.length > 0 ? parsed : INITIAL_FOLDERS;
+  } catch {
+    return INITIAL_FOLDERS;
+  }
+}
+
+function saveLocalFolders(folderItems = []) {
+  if (typeof window === 'undefined') return;
+  try {
+    window.localStorage.setItem(LOCAL_FOLDERS_STORAGE_KEY, JSON.stringify(folderItems));
+  } catch {
+    // Ignore storage quota errors.
+  }
+}
 
 function loadLocalSubmissions() {
   if (typeof window === 'undefined') return [];
@@ -64,7 +81,7 @@ function saveLocalSubmissions(historyItems = []) {
   if (typeof window === 'undefined') return;
   try {
     const customOnly = historyItems
-      .filter((item) => item && !SEED_HISTORY_IDS.has(item.id) && item.persisted !== 'supabase')
+      .filter((item) => item && item.persisted !== 'supabase')
       .slice(0, 30)
       .map((item) => ({
         ...item,
@@ -91,8 +108,8 @@ const DEFAULT_DETECT = {
 export default function SnapMarkApp() {
   const [role, setRole] = useState('student');
   const [board, setBoard] = useState('Edexcel IAL');
-  const [studentName, setStudentName] = useState('Kaung Sett Hein');
-  const [studentEmail, setStudentEmail] = useState('kaung.setthein@student.edu');
+  const [studentName, setStudentName] = useState('Student');
+  const [studentEmail, setStudentEmail] = useState('');
   const [darkMode, setDarkMode] = useState(false);
 
   const [currentView, setCurrentView] = useState('home');
@@ -103,13 +120,14 @@ export default function SnapMarkApp() {
   const [folders, setFolders] = useState(INITIAL_FOLDERS);
   const [selectedFolderId, setSelectedFolderId] = useState('f-math');
   const [selectedVariantId, setSelectedVariantId] = useState('v-p1');
-  const [creatingSubjectFolder, setCreatingSubjectFolder] = useState(false);
+  const [creatingSubjectOrigin, setCreatingSubjectOrigin] = useState(null);
   const [creatingVariantForFolderId, setCreatingVariantForFolderId] = useState(null);
+  const [creatingVariantOrigin, setCreatingVariantOrigin] = useState(null);
 
-  const [history, setHistory] = useState(INITIAL_HISTORY);
+  const [history, setHistory] = useState([]);
   const [progressSnapshots, setProgressSnapshots] = useState([]);
-  const [selectedSubject, setSelectedSubject] = useState('Mathematics');
-  const [selectedComp, setSelectedComp] = useState('P1');
+  const [selectedSubject, setSelectedSubject] = useState('');
+  const [selectedComp, setSelectedComp] = useState('All');
 
   const [queuedPages, setQueuedPages] = useState([]);
   const [paperDetails, setPaperDetails] = useState({
@@ -117,7 +135,7 @@ export default function SnapMarkApp() {
     year: '',
     term: '',
     paper: '',
-    paperCode: 'WPH13'
+    paperCode: ''
   });
   const [detectState, setDetectState] = useState(DEFAULT_DETECT);
   const [markingSchemes, setMarkingSchemes] = useState(PREVERIFIED_SCHEMES);
@@ -190,7 +208,7 @@ export default function SnapMarkApp() {
       const subRes = await fetch('/api/submissions');
       const subPayload = await subRes.json();
       if (subRes.ok && subPayload?.ok && subPayload.source === 'supabase') {
-        if (Array.isArray(subPayload.submissions) && subPayload.submissions.length > 0) {
+        if (Array.isArray(subPayload.submissions)) {
           setHistory(subPayload.submissions);
         }
         if (Array.isArray(subPayload.snapshots)) {
@@ -203,10 +221,13 @@ export default function SnapMarkApp() {
   };
 
   useEffect(() => {
+    const localFolders = loadLocalFolders();
+    setFolders(localFolders);
+    setSelectedFolderId(localFolders[0]?.id || '');
+    setSelectedVariantId(localFolders[0]?.variants?.[0]?.id || null);
+
     const localSaved = loadLocalSubmissions();
-    if (localSaved.length > 0) {
-      setHistory([...localSaved, ...INITIAL_HISTORY]);
-    }
+    setHistory(localSaved);
 
     const supabase = createSupabaseBrowserClient();
     if (!supabase) return undefined;
@@ -227,14 +248,14 @@ export default function SnapMarkApp() {
       if (user) {
         syncUserWorkspace(user);
       } else {
-        setStudentName('Kaung Sett Hein');
-        setStudentEmail('kaung.setthein@student.edu');
-        setFolders(INITIAL_FOLDERS);
-        setSelectedFolderId('f-math');
-        setSelectedVariantId('v-p1');
+        setStudentName('Student');
+        setStudentEmail('');
+        const restoredFolders = loadLocalFolders();
+        setFolders(restoredFolders);
+        setSelectedFolderId(restoredFolders[0]?.id || '');
+        setSelectedVariantId(restoredFolders[0]?.variants?.[0]?.id || null);
         setProgressSnapshots([]);
-        const saved = loadLocalSubmissions();
-        setHistory(saved.length > 0 ? [...saved, ...INITIAL_HISTORY] : INITIAL_HISTORY);
+        setHistory(loadLocalSubmissions());
       }
     });
 
@@ -305,16 +326,20 @@ export default function SnapMarkApp() {
   }, []);
 
   const isTeacher = role === 'teacher';
-  const displayName = isTeacher ? 'Reed Richards' : studentName;
+  const displayName = isTeacher
+    ? studentName === 'Student'
+      ? 'Teacher'
+      : studentName
+    : studentName;
   const displayRole = isTeacher ? 'Teacher' : 'Student';
-  const initials = isTeacher
-    ? 'RR'
-    : studentName
-        .split(/\s+/)
-        .filter(Boolean)
-        .slice(0, 2)
-        .map((p) => p[0].toUpperCase())
-        .join('') || 'KS';
+  const nameWords = displayName.split(/\s+/).filter(Boolean);
+  const initials =
+    nameWords.length > 1
+      ? nameWords
+          .slice(0, 2)
+          .map((p) => p[0].toUpperCase())
+          .join('')
+      : displayName.slice(0, 2).toUpperCase() || 'ST';
 
   const topbarTitles = {
     home: 'Home',
@@ -518,33 +543,6 @@ export default function SnapMarkApp() {
     appendPagesToQueue(pages, 'Captured');
   };
 
-  const handleLoadDemoPaper = () => {
-    queuedPages.forEach(safeRevokePagePreview);
-    const demoFile = createDemoPaperFile();
-    const demoPage = buildQueuedPageFromFile(demoFile, 'demo');
-    setQueuedPages([demoPage]);
-    setPaperDetails({
-      subject: 'Physics',
-      year: '2024',
-      term: 'Oct',
-      paper: 'WPH13',
-      paperCode: 'WPH13'
-    });
-    setSelectedFolderId('f-phys');
-    setSelectedVariantId('v-u3');
-    if (isTeacher && !teacherStudentName.trim()) {
-      setTeacherStudentName(studentName);
-    }
-    setDetectState({
-      kind: 'found',
-      icon: '✅',
-      title: 'Demo paper loaded: Physics / 2024 / Oct / WPH13',
-      sub: 'Sample paper and marking scheme are ready. Click Scan below to load the demo results.',
-      msLabel: 'Marking scheme: built-in demo data'
-    });
-    showToast('Demo paper loaded. Click Scan to view sample results.');
-  };
-
   const handleMoveQueuedPage = (idx, delta) => {
     const target = idx + delta;
     if (target < 0 || target >= queuedPages.length) return;
@@ -620,7 +618,6 @@ export default function SnapMarkApp() {
     }));
 
     const newId = `h-${Date.now()}`;
-    const isDemoSubmission = queuedPages.every((pg) => pg.source === 'demo');
 
     setActiveResult({
       id: newId,
@@ -634,7 +631,7 @@ export default function SnapMarkApp() {
     });
 
     setScanProgress({
-      active: !isDemoSubmission,
+      active: true,
       completedPages: 0,
       totalPages: submissionPages.length,
       message: 'Sending pages to Gemini AI...'
@@ -649,46 +646,13 @@ export default function SnapMarkApp() {
         : `sub-${Date.now()}`;
 
     const uploadPromise =
-      supabase && authUser && !isDemoSubmission
+      supabase && authUser
         ? uploadAnswerSheetBatch(supabase, {
             userId: authUser.id,
             submissionId: storageSubmissionId,
             queuedPages
           }).catch(() => [])
         : Promise.resolve([]);
-
-    if (isDemoSubmission) {
-      const questions = createDemoQuestions(queuedPages.length);
-      const summary = summarizeQuestions(questions);
-      const newHistoryItem = {
-        id: newId,
-        paperLabel: fullLabel,
-        subject: targetFolder ? targetFolder.name : subj,
-        folderId: selectedFolderId,
-        variantId: selectedVariantId,
-        completedDate: '02 Dec 2026',
-        marks: `${summary.awarded}/${summary.available}`,
-        percent: summary.percent,
-        grade: summary.grade,
-        correct: summary.correctCount,
-        incorrect: summary.incorrectCount,
-        questions,
-        pages: submissionPages
-      };
-      setHistory((prev) => [newHistoryItem, ...prev]);
-      setActiveResult((prev) => (prev ? { ...prev, questions } : prev));
-
-      if (scanTimerRef.current) clearTimeout(scanTimerRef.current);
-      scanTimerRef.current = setTimeout(() => {
-        setIsScanning(false);
-        showToast(
-          isTeacher
-            ? `Marking complete! Logged to ${candidateName}.`
-            : 'Marking complete! Saved to folder.'
-        );
-      }, 1200);
-      return;
-    }
 
     try {
       const activeScheme =
@@ -912,8 +876,7 @@ export default function SnapMarkApp() {
     const item = history.find((h) => h.id === historyId);
     if (!item) return;
 
-    const questions =
-      item.questions && item.questions.length > 0 ? item.questions : createDemoQuestions(2);
+    const questions = Array.isArray(item.questions) ? item.questions : [];
 
     setActiveResult({
       id: `${item.id}-view`,
@@ -993,9 +956,40 @@ export default function SnapMarkApp() {
     }
   };
 
+  const handleTriggerCreateSubject = (origin = 'folders') => {
+    if (origin === 'sidebar' && sidebarCollapsed) {
+      setSidebarCollapsed(false);
+    }
+    setCreatingVariantForFolderId(null);
+    setCreatingVariantOrigin(null);
+    setCreatingSubjectOrigin(origin);
+  };
+
+  const handleCancelCreateSubject = () => {
+    setCreatingSubjectOrigin(null);
+  };
+
+  const handleTriggerCreateVariant = (fId, origin = 'folders') => {
+    if (origin === 'sidebar' && sidebarCollapsed) {
+      setSidebarCollapsed(false);
+    }
+    setCreatingSubjectOrigin(null);
+    setFolders((prev) =>
+      prev.map((f) => (f.id === fId ? { ...f, expanded: true } : f))
+    );
+    setSelectedFolderId(fId);
+    setCreatingVariantForFolderId(fId);
+    setCreatingVariantOrigin(origin);
+  };
+
+  const handleCancelCreateVariant = () => {
+    setCreatingVariantForFolderId(null);
+    setCreatingVariantOrigin(null);
+  };
+
   const handleCommitCreateSubject = async (rawName) => {
     const name = (rawName || '').trim();
-    setCreatingSubjectFolder(false);
+    setCreatingSubjectOrigin(null);
     if (!name) return;
 
     const supabase = authUser ? createSupabaseBrowserClient() : null;
@@ -1014,15 +1008,19 @@ export default function SnapMarkApp() {
 
     const newId = `f-${Date.now()}`;
     const defVarId = `v-${Date.now()}`;
-    setFolders((prev) => [
-      ...prev,
-      {
-        id: newId,
-        name,
-        expanded: true,
-        variants: [{ id: defVarId, name: 'General' }]
-      }
-    ]);
+    setFolders((prev) => {
+      const next = [
+        ...prev,
+        {
+          id: newId,
+          name,
+          expanded: true,
+          variants: [{ id: defVarId, name: 'General' }]
+        }
+      ];
+      saveLocalFolders(next);
+      return next;
+    });
     setSelectedFolderId(newId);
     setSelectedVariantId(defVarId);
     showToast(`Created subject folder "${name}"`);
@@ -1031,6 +1029,7 @@ export default function SnapMarkApp() {
   const handleCommitCreateVariant = async (folderId, rawName) => {
     const name = (rawName || '').trim();
     setCreatingVariantForFolderId(null);
+    setCreatingVariantOrigin(null);
     if (!name) return;
 
     const parent = folders.find((f) => f.id === folderId);
@@ -1057,13 +1056,15 @@ export default function SnapMarkApp() {
     }
 
     const newVarId = `v-${Date.now()}`;
-    setFolders((prev) =>
-      prev.map((f) =>
+    setFolders((prev) => {
+      const next = prev.map((f) =>
         f.id === folderId
           ? { ...f, expanded: true, variants: [...f.variants, { id: newVarId, name }] }
           : f
-      )
-    );
+      );
+      saveLocalFolders(next);
+      return next;
+    });
     setSelectedFolderId(folderId);
     setSelectedVariantId(newVarId);
     showToast(`Added "${name}" inside ${parent?.name || 'folder'}`);
@@ -1079,8 +1080,13 @@ export default function SnapMarkApp() {
   };
 
   const liveSubjectsData = useMemo(
-    () => buildLiveSubjectsData(SUBJECTS_DATA, history, progressSnapshots),
-    [history, progressSnapshots]
+    () => buildLiveSubjectsData({}, history, progressSnapshots, folders),
+    [history, progressSnapshots, folders]
+  );
+
+  const classStudents = useMemo(
+    () => buildClassStudentsFromHistory(history),
+    [history]
   );
 
   return (
@@ -1096,8 +1102,10 @@ export default function SnapMarkApp() {
           history={history}
           selectedFolderId={selectedFolderId}
           selectedVariantId={selectedVariantId}
-          creatingSubjectFolder={creatingSubjectFolder}
-          creatingVariantForFolderId={creatingVariantForFolderId}
+          creatingSubjectFolder={creatingSubjectOrigin === 'sidebar'}
+          creatingVariantForFolderId={
+            creatingVariantOrigin === 'sidebar' ? creatingVariantForFolderId : null
+          }
           subjectsData={liveSubjectsData}
           selectedSubject={selectedSubject}
           selectedComp={selectedComp}
@@ -1121,27 +1129,15 @@ export default function SnapMarkApp() {
             );
             navigateTo('folders');
           }}
-          onTriggerCreateSubject={() => {
-            if (sidebarCollapsed) setSidebarCollapsed(false);
-            setCreatingVariantForFolderId(null);
-            setCreatingSubjectFolder(true);
-          }}
+          onTriggerCreateSubject={handleTriggerCreateSubject}
           onCommitCreateSubject={handleCommitCreateSubject}
-          onCancelCreateSubject={() => setCreatingSubjectFolder(false)}
-          onTriggerCreateVariant={(fId) => {
-            if (sidebarCollapsed) setSidebarCollapsed(false);
-            setCreatingSubjectFolder(false);
-            setFolders((prev) =>
-              prev.map((f) => (f.id === fId ? { ...f, expanded: true } : f))
-            );
-            setSelectedFolderId(fId);
-            setCreatingVariantForFolderId(fId);
-          }}
+          onCancelCreateSubject={handleCancelCreateSubject}
+          onTriggerCreateVariant={handleTriggerCreateVariant}
           onCommitCreateVariant={handleCommitCreateVariant}
-          onCancelCreateVariant={() => setCreatingVariantForFolderId(null)}
+          onCancelCreateVariant={handleCancelCreateVariant}
           onSelectProgressSubject={(subj) => {
             setSelectedSubject(subj);
-            setSelectedComp(getSubjectComponents(subj)[0]);
+            setSelectedComp(getRealSubjectVariants(liveSubjectsData, subj)[0] || 'All');
             navigateTo('progress');
           }}
           onSelectProgressComp={(subj, comp) => {
@@ -1188,8 +1184,10 @@ export default function SnapMarkApp() {
                 history={history}
                 selectedFolderId={selectedFolderId}
                 selectedVariantId={selectedVariantId}
-                creatingSubjectFolder={creatingSubjectFolder}
-                creatingVariantForFolderId={creatingVariantForFolderId}
+                creatingSubjectFolder={creatingSubjectOrigin === 'folders'}
+                creatingVariantForFolderId={
+                  creatingVariantOrigin === 'folders' ? creatingVariantForFolderId : null
+                }
                 onToggleFolderExpanded={(fId) =>
                   setFolders((prev) =>
                     prev.map((f) => (f.id === fId ? { ...f, expanded: !f.expanded } : f))
@@ -1199,22 +1197,12 @@ export default function SnapMarkApp() {
                   setSelectedFolderId(fId);
                   setSelectedVariantId(vId);
                 }}
-                onTriggerCreateSubject={() => {
-                  setCreatingVariantForFolderId(null);
-                  setCreatingSubjectFolder(true);
-                }}
+                onTriggerCreateSubject={handleTriggerCreateSubject}
                 onCommitCreateSubject={handleCommitCreateSubject}
-                onCancelCreateSubject={() => setCreatingSubjectFolder(false)}
-                onTriggerCreateVariant={(fId) => {
-                  setCreatingSubjectFolder(false);
-                  setFolders((prev) =>
-                    prev.map((f) => (f.id === fId ? { ...f, expanded: true } : f))
-                  );
-                  setSelectedFolderId(fId);
-                  setCreatingVariantForFolderId(fId);
-                }}
+                onCancelCreateSubject={handleCancelCreateSubject}
+                onTriggerCreateVariant={handleTriggerCreateVariant}
                 onCommitCreateVariant={handleCommitCreateVariant}
-                onCancelCreateVariant={() => setCreatingVariantForFolderId(null)}
+                onCancelCreateVariant={handleCancelCreateVariant}
                 onDirectUploadToFolder={(files, fId, vId) => {
                   setSelectedFolderId(fId);
                   if (vId) setSelectedVariantId(vId);
@@ -1266,7 +1254,6 @@ export default function SnapMarkApp() {
                 onChangeTeacherStudentName={setTeacherStudentName}
                 onAddFiles={handleAddFiles}
                 onAddWebcamPages={handleAddWebcamPages}
-                onLoadDemoPaper={handleLoadDemoPaper}
                 onMoveQueuedPage={handleMoveQueuedPage}
                 onReorderQueuedPages={handleReorderQueuedPages}
                 onRemoveQueuedPage={handleRemoveQueuedPage}
@@ -1312,10 +1299,10 @@ export default function SnapMarkApp() {
                 selectedSubject={selectedSubject}
                 selectedComp={selectedComp}
                 history={history}
-                classStudents={CLASS_STUDENTS}
+                classStudents={classStudents}
                 onSelectSubject={(subj) => {
                   setSelectedSubject(subj);
-                  setSelectedComp(getSubjectComponents(subj)[0]);
+                  setSelectedComp(getRealSubjectVariants(liveSubjectsData, subj)[0] || 'All');
                 }}
                 onSelectComp={(subj, comp) => {
                   setSelectedSubject(subj);

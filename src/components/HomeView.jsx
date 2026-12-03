@@ -66,35 +66,44 @@ export default function HomeView({
             </span>
           </div>
           <div className="history-list">
-            {history.map((item) => (
-              <div
-                key={item.id}
-                className="history-item"
-                onClick={() => onOpenHistoryItem(item.id)}
-              >
-                <div className="history-info">
-                  <div className="history-paper-code">{item.paperLabel}</div>
-                  <div className="history-sub-line">
-                    {item.subject} • Grade {item.grade}
-                  </div>
-                  <div className="history-date">📅 Completed: {item.completedDate}</div>
-                </div>
-                <div className="history-stats">
-                  <span className="marks-badge">marks: {item.marks}</span>
-                  {item.incorrect > 0 ? (
-                    <span className="mistakes-tag">mistakes: {item.incorrect}</span>
-                  ) : (
-                    <span className="perfect-tag">Full marks</span>
-                  )}
-                </div>
-                <div className="history-thumb" title="Marked script preview">
-                  <span />
-                  <span />
-                  <span />
-                  <span />
-                </div>
+            {history.length === 0 ? (
+              <div className="empty-state-box">
+                <p>No graded papers yet. Scan or upload your first answer sheet to see results here.</p>
+                <button type="button" className="primary-btn" onClick={onStartScan}>
+                  + Scan First Paper
+                </button>
               </div>
-            ))}
+            ) : (
+              history.map((item) => (
+                <div
+                  key={item.id}
+                  className="history-item"
+                  onClick={() => onOpenHistoryItem(item.id)}
+                >
+                  <div className="history-info">
+                    <div className="history-paper-code">{item.paperLabel}</div>
+                    <div className="history-sub-line">
+                      {item.subject} • Grade {item.grade}
+                    </div>
+                    <div className="history-date">📅 Completed: {item.completedDate}</div>
+                  </div>
+                  <div className="history-stats">
+                    <span className="marks-badge">marks: {item.marks}</span>
+                    {item.incorrect > 0 ? (
+                      <span className="mistakes-tag">mistakes: {item.incorrect}</span>
+                    ) : (
+                      <span className="perfect-tag">Full marks</span>
+                    )}
+                  </div>
+                  <div className="history-thumb" title="Marked script preview">
+                    <span />
+                    <span />
+                    <span />
+                    <span />
+                  </div>
+                </div>
+              ))
+            )}
           </div>
         </div>
       </div>

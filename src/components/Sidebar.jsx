@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import { getSubjectComponents } from '@/lib/mockData';
+import { getRealSubjectVariants } from '@/lib/progress';
 
 export default function Sidebar({
   currentView,
@@ -219,7 +219,7 @@ export default function Sidebar({
                       title="New Sub-folder (Variant/Paper)"
                       onClick={(e) => {
                         e.stopPropagation();
-                        onTriggerCreateVariant(folder.id);
+                        onTriggerCreateVariant(folder.id, 'sidebar');
                       }}
                     >
                       +
@@ -245,7 +245,14 @@ export default function Sidebar({
                         );
                       })}
                       {creatingVariantForFolderId === folder.id && (
-                        <div style={{ padding: '3px 4px' }}>
+                        <form
+                          className="inline-folder-form"
+                          style={{ padding: '3px 4px' }}
+                          onSubmit={(e) => {
+                            e.preventDefault();
+                            onCommitCreateVariant(folder.id, variantDraft);
+                          }}
+                        >
                           <input
                             ref={variantInputRef}
                             className="inline-folder-input"
@@ -253,15 +260,21 @@ export default function Sidebar({
                             value={variantDraft}
                             onChange={(e) => setVariantDraft(e.target.value)}
                             onKeyDown={(e) => {
-                              if (e.key === 'Enter') {
-                                onCommitCreateVariant(folder.id, variantDraft);
-                              } else if (e.key === 'Escape') {
-                                onCancelCreateVariant();
-                              }
+                              if (e.key === 'Escape') onCancelCreateVariant();
                             }}
-                            onBlur={() => onCommitCreateVariant(folder.id, variantDraft)}
                           />
-                        </div>
+                          <button type="submit" className="inline-folder-btn save">
+                            Add
+                          </button>
+                          <button
+                            type="button"
+                            className="inline-folder-btn"
+                            onClick={onCancelCreateVariant}
+                            aria-label="Cancel sub-folder"
+                          >
+                            ✕
+                          </button>
+                        </form>
                       )}
                     </div>
                   )}
@@ -270,7 +283,14 @@ export default function Sidebar({
             })}
 
             {creatingSubjectFolder && (
-              <div style={{ padding: '4px 6px' }}>
+              <form
+                className="inline-folder-form"
+                style={{ padding: '4px 6px' }}
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  onCommitCreateSubject(subjectDraft);
+                }}
+              >
                 <input
                   ref={subjectInputRef}
                   className="inline-folder-input"
@@ -278,22 +298,28 @@ export default function Sidebar({
                   value={subjectDraft}
                   onChange={(e) => setSubjectDraft(e.target.value)}
                   onKeyDown={(e) => {
-                    if (e.key === 'Enter') {
-                      onCommitCreateSubject(subjectDraft);
-                    } else if (e.key === 'Escape') {
-                      onCancelCreateSubject();
-                    }
+                    if (e.key === 'Escape') onCancelCreateSubject();
                   }}
-                  onBlur={() => onCommitCreateSubject(subjectDraft)}
                 />
-              </div>
+                <button type="submit" className="inline-folder-btn save">
+                  Add
+                </button>
+                <button
+                  type="button"
+                  className="inline-folder-btn"
+                  onClick={onCancelCreateSubject}
+                  aria-label="Cancel folder"
+                >
+                  ✕
+                </button>
+              </form>
             )}
           </div>
 
           <button
             type="button"
             className="nav-item new-folder-nav"
-            onClick={onTriggerCreateSubject}
+            onClick={() => onTriggerCreateSubject('sidebar')}
             title="New Folder (Subject)"
           >
             <svg viewBox="0 0 24 24">
@@ -323,36 +349,44 @@ export default function Sidebar({
           </button>
 
           <div className={`subject-submenu${progressMenuOpen && role === 'student' ? ' open' : ''}`}>
-            {Object.keys(subjectsData).map((subj) => {
-              const isOpen = openProgressSubject === subj;
-              const comps = getSubjectComponents(subj);
-              return (
-                <div key={subj}>
-                  <button
-                    type="button"
-                    className={`subject-subitem${selectedSubject === subj ? ' active' : ''}`}
-                    onClick={() => {
-                      setOpenProgressSubject(subj);
-                      onSelectProgressSubject(subj);
-                    }}
-                  >
-                    <span>{subj}</span>
-                    <span className="subject-code-tag">{subjectsData[subj].code.split('/')[0]}</span>
-                  </button>
-                  {isOpen &&
-                    comps.map((comp) => (
-                      <button
-                        type="button"
-                        key={comp}
-                        className={`subject-subitem comp${selectedSubject === subj && selectedComp === comp ? ' active' : ''}`}
-                        onClick={() => onSelectProgressComp(subj, comp)}
-                      >
-                        <span>{comp}</span>
-                      </button>
-                    ))}
-                </div>
-              );
-            })}
+            {Object.keys(subjectsData).length === 0 ? (
+              <div style={{ padding: '6px 10px', fontSize: '0.76rem', color: 'var(--text-muted)' }}>
+                No graded subjects yet
+              </div>
+            ) : (
+              Object.keys(subjectsData).map((subj) => {
+                const isOpen = openProgressSubject === subj;
+                const comps = getRealSubjectVariants(subjectsData, subj);
+                return (
+                  <div key={subj}>
+                    <button
+                      type="button"
+                      className={`subject-subitem${selectedSubject === subj ? ' active' : ''}`}
+                      onClick={() => {
+                        setOpenProgressSubject(subj);
+                        onSelectProgressSubject(subj);
+                      }}
+                    >
+                      <span>{subj}</span>
+                      <span className="subject-code-tag">
+                        {(subjectsData[subj].code || subj.slice(0, 4)).split('/')[0]}
+                      </span>
+                    </button>
+                    {isOpen &&
+                      comps.map((comp) => (
+                        <button
+                          type="button"
+                          key={comp}
+                          className={`subject-subitem comp${selectedSubject === subj && selectedComp === comp ? ' active' : ''}`}
+                          onClick={() => onSelectProgressComp(subj, comp)}
+                        >
+                          <span>{comp}</span>
+                        </button>
+                      ))}
+                  </div>
+                );
+              })
+            )}
           </div>
 
           <button

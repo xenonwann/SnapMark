@@ -1,11 +1,19 @@
 'use client';
 
 import { useState } from 'react';
-import { getComponentProgress, getSubjectComponents } from '@/lib/mockData';
+import { getRealComponentProgress, getRealSubjectVariants } from '@/lib/progress';
 import { computeLinearRegression } from '@/lib/regression';
 
 function RegressionChart({ points, slope, intercept }) {
-  const n = points.length;
+  const n = points?.length || 0;
+  if (n === 0) {
+    return (
+      <div className="empty-state-box">
+        <p>No graded past papers in this category yet.</p>
+      </div>
+    );
+  }
+
   const W = 680;
   const H = 230;
   const padL = 44;
@@ -14,11 +22,19 @@ function RegressionChart({ points, slope, intercept }) {
   const padB = 34;
   const plotW = W - padL - padR;
   const plotH = H - padT - padB;
-  const minY = 50;
-  const maxY = 100;
 
-  const getX = (i) => padL + (i / Math.max(1, n - 1)) * plotW;
-  const getY = (val) => padT + ((maxY - val) / (maxY - minY)) * plotH;
+  const minVal = Math.min(...points.map((p) => p.pct));
+  const minY = Math.max(0, Math.min(50, Math.floor(minVal / 10) * 10 - 10));
+  const maxY = 100;
+  const step = maxY - minY <= 50 ? 10 : 20;
+  const ticks = [];
+  for (let v = minY; v <= maxY; v += step) {
+    ticks.push(v);
+  }
+  if (ticks[ticks.length - 1] !== maxY) ticks.push(maxY);
+
+  const getX = (i) => (n === 1 ? padL + plotW / 2 : padL + (i / Math.max(1, n - 1)) * plotW);
+  const getY = (val) => padT + ((maxY - val) / Math.max(1, maxY - minY)) * plotH;
 
   const polylinePoints = points.map((p, i) => `${getX(i)},${getY(p.pct)}`).join(' ');
   const regY1 = Math.max(minY, Math.min(maxY, intercept));
@@ -27,7 +43,7 @@ function RegressionChart({ points, slope, intercept }) {
   return (
     <>
       <svg viewBox={`0 0 ${W} ${H}`} style={{ width: '100%', minWidth: 480, height: 'auto', display: 'block' }}>
-        {[50, 60, 70, 80, 90, 100].map((tick) => {
+        {ticks.map((tick) => {
           const y = getY(tick);
           return (
             <g key={tick}>
@@ -46,16 +62,20 @@ function RegressionChart({ points, slope, intercept }) {
           );
         })}
 
-        <line
-          x1={getX(0)}
-          y1={getY(regY1)}
-          x2={getX(Math.max(0, n - 1))}
-          y2={getY(regY2)}
-          stroke="#f59e0b"
-          strokeWidth="2.5"
-          strokeDasharray="6 4"
-        />
-        <polyline fill="none" stroke="var(--accent)" strokeWidth="2.5" points={polylinePoints} />
+        {n > 1 && (
+          <>
+            <line
+              x1={getX(0)}
+              y1={getY(regY1)}
+              x2={getX(n - 1)}
+              y2={getY(regY2)}
+              stroke="#f59e0b"
+              strokeWidth="2.5"
+              strokeDasharray="6 4"
+            />
+            <polyline fill="none" stroke="var(--accent)" strokeWidth="2.5" points={polylinePoints} />
+          </>
+        )}
 
         {points.map((p, i) => (
           <g key={`${p.date}-${i}`}>
@@ -94,9 +114,11 @@ function RegressionChart({ points, slope, intercept }) {
         <span>
           <strong style={{ color: 'var(--accent)' }}>●</strong> Past Paper Data Points
         </span>
-        <span>
-          <strong style={{ color: '#f59e0b' }}>---</strong> Line of Regression
-        </span>
+        {n > 1 && (
+          <span>
+            <strong style={{ color: '#f59e0b' }}>---</strong> Line of Regression
+          </span>
+        )}
       </div>
     </>
   );
@@ -114,14 +136,40 @@ export default function ProgressView({
   onOpenHistoryItem,
   onNavigateToGrader
 }) {
-  const [selectedStudentId, setSelectedStudentId] = useState(classStudents[0]?.id || 's1');
+  const [selectedStudentId, setSelectedStudentId] = useState(classStudents[0]?.id || '');
   const [sortMode, setSortMode] = useState('alpha');
-  const [selectedTeacherSubj, setSelectedTeacherSubj] = useState('Mathematics');
+  const [selectedTeacherSubj, setSelectedTeacherSubj] = useState('');
 
   if (role === 'teacher') {
+    if (!classStudents || classStudents.length === 0) {
+      return (
+        <section className="view-section active" id="view-progress">
+          <div className="progress-header">
+            <div>
+              <h1>Class &amp; Student Progress</h1>
+              <p style={{ color: 'var(--text-secondary)', fontSize: '0.92rem' }}>
+                Scan student papers in Teacher mode to track per-student progression and chapter mastery.
+              </p>
+            </div>
+            <button type="button" className="primary-btn" onClick={onNavigateToGrader}>
+              + Scan Student Paper
+            </button>
+          </div>
+          <div className="card">
+            <div className="empty-state-box">
+              <p>No graded student papers yet. Once you scan papers, student progress cards will appear here.</p>
+              <button type="button" className="primary-btn" onClick={onNavigateToGrader}>
+                + Scan First Student Paper
+              </button>
+            </div>
+          </div>
+        </section>
+      );
+    }
+
     const sortedStudents = [...classStudents].sort((a, b) => {
-      const avgA = parseFloat(a.avg);
-      const avgB = parseFloat(b.avg);
+      const avgA = parseFloat(a.avg) || 0;
+      const avgB = parseFloat(b.avg) || 0;
       if (sortMode === 'high-low') return avgB - avgA;
       if (sortMode === 'low-high') return avgA - avgB;
       return a.name.localeCompare(b.name);
@@ -129,18 +177,18 @@ export default function ProgressView({
 
     const activeStudent =
       classStudents.find((s) => s.id === selectedStudentId) || sortedStudents[0];
-    const availSubjs = Object.keys(activeStudent.subjects);
+    const availSubjs = Object.keys(activeStudent.subjects || {});
     const activeSubj = availSubjs.includes(selectedTeacherSubj)
       ? selectedTeacherSubj
       : availSubjs[0];
-    const subjData = activeStudent.subjects[activeSubj];
-    const reg = computeLinearRegression(subjData.scores);
+    const subjData = activeSubj ? activeStudent.subjects[activeSubj] : { avg: '0%', trend: '+0.0%', scores: [], chapters: [] };
+    const reg = computeLinearRegression(subjData.scores || []);
 
     return (
       <section className="view-section active" id="view-progress">
         <div className="progress-header">
           <div>
-            <h1>Class: Year 13 Edexcel IAL — Group A</h1>
+            <h1>Class &amp; Student Progress</h1>
             <p style={{ color: 'var(--text-secondary)', fontSize: '0.92rem' }}>
               Select any student to inspect subject-by-subject progress, regression trends, and
               chapter mastery
@@ -177,7 +225,7 @@ export default function ProgressView({
                   <div>
                     <div style={{ fontWeight: 700, fontSize: '0.95rem' }}>{st.name}</div>
                     <div style={{ fontSize: '0.78rem', color: 'var(--text-muted)', marginTop: 2 }}>
-                      {st.papersCompleted} papers completed
+                      {st.papersCompleted} paper{st.papersCompleted === 1 ? '' : 's'} completed
                     </div>
                   </div>
                   <div style={{ textAlign: 'right', flexShrink: 0 }}>
@@ -194,35 +242,37 @@ export default function ProgressView({
               <span className="marks-badge">Overall Avg: {activeStudent.avg}</span>
             </div>
 
-            <div style={{ marginBottom: 16 }}>
-              <div
-                style={{
-                  fontSize: '0.76rem',
-                  fontWeight: 700,
-                  textTransform: 'uppercase',
-                  color: 'var(--text-muted)',
-                  marginBottom: 7
-                }}
-              >
-                Inspect Subject Progress:
+            {availSubjs.length > 0 && (
+              <div style={{ marginBottom: 16 }}>
+                <div
+                  style={{
+                    fontSize: '0.76rem',
+                    fontWeight: 700,
+                    textTransform: 'uppercase',
+                    color: 'var(--text-muted)',
+                    marginBottom: 7
+                  }}
+                >
+                  Inspect Subject Progress:
+                </div>
+                <div className="subject-pills">
+                  {availSubjs.map((subj) => (
+                    <button
+                      type="button"
+                      key={subj}
+                      className={`pill-tab${subj === activeSubj ? ' active' : ''}`}
+                      onClick={() => setSelectedTeacherSubj(subj)}
+                    >
+                      {subj} ({activeStudent.subjects[subj].avg})
+                    </button>
+                  ))}
+                </div>
               </div>
-              <div className="subject-pills">
-                {availSubjs.map((subj) => (
-                  <button
-                    type="button"
-                    key={subj}
-                    className={`pill-tab${subj === activeSubj ? ' active' : ''}`}
-                    onClick={() => setSelectedTeacherSubj(subj)}
-                  >
-                    {subj} ({activeStudent.subjects[subj].avg})
-                  </button>
-                ))}
-              </div>
-            </div>
+            )}
 
             <div className="kpi-grid" style={{ marginBottom: 18 }}>
               <div className="kpi-card">
-                <div className="label">{activeSubj} Avg</div>
+                <div className="label">{activeSubj || 'Subject'} Avg</div>
                 <div className="val" style={{ fontSize: '1.35rem' }}>
                   {subjData.avg}
                 </div>
@@ -236,27 +286,27 @@ export default function ProgressView({
               <div className="kpi-card">
                 <div className="label">Papers Graded</div>
                 <div className="val" style={{ fontSize: '1.35rem' }}>
-                  {subjData.scores.length}
+                  {(subjData.scores || []).length}
                 </div>
               </div>
             </div>
 
             <div style={{ fontSize: '0.88rem', fontWeight: 700, marginBottom: 10 }}>
-              {activeSubj} — Past Paper Progression
+              {activeSubj || 'Subject'} — Past Paper Progression
             </div>
             <div className="chart-wrap" style={{ marginBottom: 18 }}>
               <RegressionChart
-                points={subjData.scores}
+                points={subjData.scores || []}
                 slope={reg.slope}
                 intercept={reg.intercept}
               />
             </div>
 
             <div style={{ fontSize: '0.88rem', fontWeight: 700, marginBottom: 10 }}>
-              {activeSubj} — Chapter Mastery
+              {activeSubj || 'Subject'} — Chapter Mastery
             </div>
             <div className="chapter-list">
-              {subjData.chapters.map((ch) => (
+              {(subjData.chapters || []).map((ch) => (
                 <div className="chapter-row" key={ch.name}>
                   <div className="chapter-row-top">
                     <span>{ch.name}</span>
@@ -274,19 +324,50 @@ export default function ProgressView({
     );
   }
 
-  const comps = getSubjectComponents(selectedSubject);
+  const subjectKeys = Object.keys(subjectsData || {});
+  if (subjectKeys.length === 0) {
+    return (
+      <section className="view-section active" id="view-progress">
+        <div className="progress-header">
+          <div>
+            <h1>Subject Progress</h1>
+            <p style={{ color: 'var(--text-secondary)', fontSize: '0.92rem' }}>
+              Past paper score progression with linear regression &amp; chapter mastery
+            </p>
+          </div>
+          <button type="button" className="primary-btn" onClick={onNavigateToGrader}>
+            + Scan Paper
+          </button>
+        </div>
+        <div className="card">
+          <div className="empty-state-box">
+            <p>
+              No graded past papers yet. Scan your first paper to build your live progression graph
+              and chapter mastery breakdown.
+            </p>
+            <button type="button" className="primary-btn" onClick={onNavigateToGrader}>
+              + Scan Your First Paper
+            </button>
+          </div>
+        </div>
+      </section>
+    );
+  }
+
+  const activeSubject = subjectKeys.includes(selectedSubject) ? selectedSubject : subjectKeys[0];
+  const comps = getRealSubjectVariants(subjectsData, activeSubject);
   const activeComp = comps.includes(selectedComp) ? selectedComp : comps[0];
-  const compData = getComponentProgress(subjectsData, selectedSubject, activeComp);
+  const compData = getRealComponentProgress(subjectsData, activeSubject, activeComp);
   const reg = computeLinearRegression(compData.scores);
   const sign = reg.slope >= 0 ? '+' : '';
-  const subjectHistory = history.filter((item) => item.subject === selectedSubject);
+  const subjectHistory = history.filter((item) => item.subject === activeSubject);
 
   return (
     <section className="view-section active" id="view-progress">
       <div className="progress-header">
         <div>
           <h1>
-            {selectedSubject} › {activeComp} — Progress
+            {activeSubject} › {activeComp} — Progress
           </h1>
           <p style={{ color: 'var(--text-secondary)', fontSize: '0.92rem' }}>
             Past paper score progression with linear regression &amp; chapter mastery
@@ -294,11 +375,11 @@ export default function ProgressView({
         </div>
         <div className="progress-nav-stack">
           <div className="subject-pills">
-            {Object.keys(subjectsData).map((subj) => (
+            {subjectKeys.map((subj) => (
               <button
                 type="button"
                 key={subj}
-                className={`pill-tab${subj === selectedSubject ? ' active' : ''}`}
+                className={`pill-tab${subj === activeSubject ? ' active' : ''}`}
                 onClick={() => onSelectSubject(subj)}
               >
                 {subj}
@@ -311,7 +392,7 @@ export default function ProgressView({
                 type="button"
                 key={comp}
                 className={`pill-tab${comp === activeComp ? ' active' : ''}`}
-                onClick={() => onSelectComp(selectedSubject, comp)}
+                onClick={() => onSelectComp(activeSubject, comp)}
               >
                 {comp}
               </button>
@@ -368,23 +449,29 @@ export default function ProgressView({
           </span>
         </div>
         <div className="chapter-list">
-          {compData.chapters.map((ch) => (
-            <div className="chapter-row" key={ch.name}>
-              <div className="chapter-row-top">
-                <span>{ch.name}</span>
-                <span style={{ color: 'var(--accent-dark)' }}>{ch.mastery}%</span>
-              </div>
-              <div className="progress-track">
-                <div className="progress-fill" style={{ width: `${ch.mastery}%` }} />
-              </div>
+          {compData.chapters.length === 0 ? (
+            <div style={{ color: 'var(--text-muted)', fontSize: '0.88rem' }}>
+              No topic data recorded yet.
             </div>
-          ))}
+          ) : (
+            compData.chapters.map((ch) => (
+              <div className="chapter-row" key={ch.name}>
+                <div className="chapter-row-top">
+                  <span>{ch.name}</span>
+                  <span style={{ color: 'var(--accent-dark)' }}>{ch.mastery}%</span>
+                </div>
+                <div className="progress-track">
+                  <div className="progress-fill" style={{ width: `${ch.mastery}%` }} />
+                </div>
+              </div>
+            ))
+          )}
         </div>
       </div>
 
       <div className="card">
         <div className="card-title">
-          <span>History — {selectedSubject}</span>
+          <span>History — {activeSubject}</span>
           <span style={{ fontSize: '0.8rem', color: 'var(--text-muted)', fontWeight: 600 }}>
             Completed Subject Papers
           </span>
@@ -399,7 +486,7 @@ export default function ProgressView({
                 fontSize: '0.9rem'
               }}
             >
-              No completed {selectedSubject} past papers yet.
+              No completed {activeSubject} past papers yet.
             </div>
           ) : (
             subjectHistory.map((item) => (

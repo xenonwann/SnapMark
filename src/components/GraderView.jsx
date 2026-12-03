@@ -20,7 +20,6 @@ export default function GraderView({
   onChangeTeacherStudentName,
   onAddFiles,
   onAddWebcamPages,
-  onLoadDemoPaper,
   onMoveQueuedPage,
   onReorderQueuedPages,
   onRemoveQueuedPage,
@@ -165,20 +164,12 @@ export default function GraderView({
             <input
               type="text"
               id="teacherStudentNameInput"
-              list="classStudentsDatalist"
               className="form-control"
               style={{ maxWidth: 340, background: 'var(--bg-surface)' }}
-              placeholder="Type or choose student name (e.g. Mg Soe)..."
+              placeholder="Enter student name..."
               value={teacherStudentName}
               onChange={(e) => onChangeTeacherStudentName(e.target.value)}
             />
-            <datalist id="classStudentsDatalist">
-              <option value="Kaung Sett Hein" />
-              <option value="Mg Soe" />
-              <option value="Htet Myat" />
-              <option value="Lin Thant" />
-              <option value="Wan" />
-            </datalist>
             <span style={{ fontSize: '0.82rem', color: 'var(--text-secondary)' }}>
               Marks &amp; feedback will be logged directly to this student&apos;s profile.
             </span>
@@ -269,9 +260,6 @@ export default function GraderView({
         </div>
 
         <div className="grader-helper-bar">
-          <button type="button" className="secondary-btn qbtn" onClick={onLoadDemoPaper}>
-            ⚡ Load Demo Paper (WPH13)
-          </button>
           <span className={`page-count-pill${queuedPages.length > 0 ? ' has-pages' : ''}`}>
             {queuedPages.length} / {MAX_EXAM_PAGES} pages queued
           </span>

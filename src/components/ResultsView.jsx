@@ -550,9 +550,9 @@ export default function ResultsView({
     );
   };
 
-  const headerLabel = activeResult?.headerLabel || 'Physics / 2024 / Oct / U3';
-  const titleLabel = activeResult?.titleLabel || 'Physics / 2024 / Oct / U3';
-  const candidateLabel = activeResult?.candidateLabel || 'CANDIDATE: KAUNG SETT HEIN';
+  const headerLabel = activeResult?.headerLabel || 'Graded Paper';
+  const titleLabel = activeResult?.titleLabel || 'Graded Paper';
+  const candidateLabel = activeResult?.candidateLabel || 'CANDIDATE: STUDENT';
 
   return (
     <section
