@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { INITIAL_FOLDERS, MAX_EXAM_PAGES } from '@/lib/mockData';
+import { MAX_EXAM_PAGES } from '@/lib/mockData';
 import {
   buildClassStudentsFromHistory,
   buildLiveSubjectsData,
@@ -43,16 +43,19 @@ import MarkingSchemeModal from './MarkingSchemeModal';
 const CUSTOM_SCHEMES_STORAGE_KEY = 'snapmark_custom_schemes_v1';
 const LOCAL_SUBMISSIONS_STORAGE_KEY = 'snapmark_submissions_v1';
 const LOCAL_FOLDERS_STORAGE_KEY = 'snapmark_folders_v1';
+const LEGACY_BUILT_IN_FOLDER_IDS = new Set(['f-math', 'f-phys', 'f-chem', 'f-cs']);
+const LEGACY_SEED_HISTORY_IDS = new Set(['h1', 'h2', 'h3', 'h4', 'h5', 'h6']);
 
 function loadLocalFolders() {
-  if (typeof window === 'undefined') return INITIAL_FOLDERS;
+  if (typeof window === 'undefined') return [];
   try {
     const raw = window.localStorage.getItem(LOCAL_FOLDERS_STORAGE_KEY);
-    if (!raw) return INITIAL_FOLDERS;
+    if (!raw) return [];
     const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) && parsed.length > 0 ? parsed : INITIAL_FOLDERS;
+    if (!Array.isArray(parsed)) return [];
+    return parsed.filter((f) => f && !LEGACY_BUILT_IN_FOLDER_IDS.has(f.id));
   } catch {
-    return INITIAL_FOLDERS;
+    return [];
   }
 }
 
@@ -71,7 +74,8 @@ function loadLocalSubmissions() {
     const raw = window.localStorage.getItem(LOCAL_SUBMISSIONS_STORAGE_KEY);
     if (!raw) return [];
     const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) ? parsed : [];
+    if (!Array.isArray(parsed)) return [];
+    return parsed.filter((item) => item && !LEGACY_SEED_HISTORY_IDS.has(item.id));
   } catch {
     return [];
   }
@@ -117,9 +121,9 @@ export default function SnapMarkApp() {
   const [mobileOpen, setMobileOpen] = useState(false);
   const [profileFocusSection, setProfileFocusSection] = useState(null);
 
-  const [folders, setFolders] = useState(INITIAL_FOLDERS);
-  const [selectedFolderId, setSelectedFolderId] = useState('f-math');
-  const [selectedVariantId, setSelectedVariantId] = useState('v-p1');
+  const [folders, setFolders] = useState([]);
+  const [selectedFolderId, setSelectedFolderId] = useState('');
+  const [selectedVariantId, setSelectedVariantId] = useState(null);
   const [creatingSubjectOrigin, setCreatingSubjectOrigin] = useState(null);
   const [creatingVariantForFolderId, setCreatingVariantForFolderId] = useState(null);
   const [creatingVariantOrigin, setCreatingVariantOrigin] = useState(null);
@@ -199,11 +203,9 @@ export default function SnapMarkApp() {
       }
 
       const dbFolders = await fetchUserFolders(supabase, user.id);
-      if (dbFolders.length > 0) {
-        setFolders(dbFolders);
-        setSelectedFolderId(dbFolders[0].id);
-        setSelectedVariantId(dbFolders[0].variants[0]?.id || null);
-      }
+      setFolders(dbFolders);
+      setSelectedFolderId(dbFolders[0]?.id || '');
+      setSelectedVariantId(dbFolders[0]?.variants?.[0]?.id || null);
 
       const subRes = await fetch('/api/submissions');
       const subPayload = await subRes.json();
@@ -1007,7 +1009,6 @@ export default function SnapMarkApp() {
     }
 
     const newId = `f-${Date.now()}`;
-    const defVarId = `v-${Date.now()}`;
     setFolders((prev) => {
       const next = [
         ...prev,
@@ -1015,14 +1016,14 @@ export default function SnapMarkApp() {
           id: newId,
           name,
           expanded: true,
-          variants: [{ id: defVarId, name: 'General' }]
+          variants: []
         }
       ];
       saveLocalFolders(next);
       return next;
     });
     setSelectedFolderId(newId);
-    setSelectedVariantId(defVarId);
+    setSelectedVariantId(null);
     showToast(`Created subject folder "${name}"`);
   };
 

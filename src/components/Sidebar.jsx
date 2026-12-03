@@ -66,10 +66,12 @@ export default function Sidebar({
   }, [creatingVariantForFolderId]);
 
   const handleFoldersClick = () => {
-    if (!sidebarCollapsed) {
-      setFoldersMenuOpen((prev) => !prev);
+    if (sidebarCollapsed) {
+      onToggleCollapse();
+      setFoldersMenuOpen(true);
+      return;
     }
-    onNavigate('folders');
+    setFoldersMenuOpen((prev) => !prev);
   };
 
   const handleProgressClick = () => {
@@ -198,6 +200,16 @@ export default function Sidebar({
           </button>
 
           <div className={`folder-tree${foldersMenuOpen ? ' open' : ''}`}>
+            {folders.length === 0 && !creatingSubjectFolder && (
+              <button
+                type="button"
+                className="folder-placeholder-btn"
+                onClick={() => onTriggerCreateSubject('sidebar')}
+              >
+                + Create subject here
+              </button>
+            )}
+
             {folders.map((folder) => {
               const isSubjActive = selectedFolderId === folder.id;
               return (
@@ -244,6 +256,15 @@ export default function Sidebar({
                           </div>
                         );
                       })}
+                      {folder.variants.length === 0 && creatingVariantForFolderId !== folder.id && (
+                        <button
+                          type="button"
+                          className="folder-placeholder-btn sub"
+                          onClick={() => onTriggerCreateVariant(folder.id, 'sidebar')}
+                        >
+                          + Create paper here
+                        </button>
+                      )}
                       {creatingVariantForFolderId === folder.id && (
                         <form
                           className="inline-folder-form"
@@ -256,7 +277,7 @@ export default function Sidebar({
                           <input
                             ref={variantInputRef}
                             className="inline-folder-input"
-                            placeholder="e.g. P1, P2, U3..."
+                            placeholder="Create paper here"
                             value={variantDraft}
                             onChange={(e) => setVariantDraft(e.target.value)}
                             onKeyDown={(e) => {
@@ -294,7 +315,7 @@ export default function Sidebar({
                 <input
                   ref={subjectInputRef}
                   className="inline-folder-input"
-                  placeholder="Subject name (e.g. Math)..."
+                  placeholder="Create subject here"
                   value={subjectDraft}
                   onChange={(e) => setSubjectDraft(e.target.value)}
                   onKeyDown={(e) => {

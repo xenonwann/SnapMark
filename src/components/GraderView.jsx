@@ -59,15 +59,22 @@ export default function GraderView({
 
   const folderOptions = [];
   folders.forEach((f) => {
-    f.variants.forEach((v) => {
-      folderOptions.push({
-        value: `${f.id}::${v.id}`,
-        label: `${f.name} / ${v.name}`
+    if (Array.isArray(f.variants) && f.variants.length > 0) {
+      f.variants.forEach((v) => {
+        folderOptions.push({
+          value: `${f.id}::${v.id}`,
+          label: `${f.name} / ${v.name}`
+        });
       });
-    });
+    } else {
+      folderOptions.push({
+        value: `${f.id}::`,
+        label: f.name
+      });
+    }
   });
 
-  const activeTargetValue = `${selectedFolderId}::${selectedVariantId}`;
+  const activeTargetValue = `${selectedFolderId || ''}::${selectedVariantId || ''}`;
 
   const renderComboField = (key, label, placeholder) => {
     const val = paperDetails[key] || '';
@@ -190,14 +197,18 @@ export default function GraderView({
             value={activeTargetValue}
             onChange={(e) => {
               const [fId, vId] = e.target.value.split('::');
-              onChangeTargetFolder(fId, vId);
+              onChangeTargetFolder(fId, vId || null);
             }}
           >
-            {folderOptions.map((opt) => (
-              <option key={opt.value} value={opt.value}>
-                {opt.label}
-              </option>
-            ))}
+            {folderOptions.length === 0 ? (
+              <option value="::">No folders yet — create one in sidebar</option>
+            ) : (
+              folderOptions.map((opt) => (
+                <option key={opt.value} value={opt.value}>
+                  {opt.label}
+                </option>
+              ))
+            )}
           </select>
         </div>
 

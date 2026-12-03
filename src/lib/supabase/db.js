@@ -68,24 +68,11 @@ export async function createSubjectFolderDb(supabase, userId, name) {
 
   if (subjErr) throw subjErr;
 
-  const { data: variantRow, error: varErr } = await supabase
-    .from('paper_folders')
-    .insert({
-      user_id: userId,
-      subject_folder_id: subjectRow.id,
-      name: 'General',
-      sort_order: 1
-    })
-    .select('id, name')
-    .single();
-
-  if (varErr) throw varErr;
-
   return {
     id: subjectRow.id,
     name: subjectRow.name,
     expanded: true,
-    variants: [{ id: variantRow.id, name: variantRow.name }]
+    variants: []
   };
 }
 

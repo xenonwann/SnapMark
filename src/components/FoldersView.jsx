@@ -131,6 +131,15 @@ export default function FoldersView({
                           </div>
                         );
                       })}
+                      {folder.variants.length === 0 && creatingVariantForFolderId !== folder.id && (
+                        <button
+                          type="button"
+                          className="folder-placeholder-btn sub"
+                          onClick={() => onTriggerCreateVariant(folder.id, 'folders')}
+                        >
+                          + Create paper here
+                        </button>
+                      )}
                       {creatingVariantForFolderId === folder.id && (
                         <form
                           className="inline-folder-form"
@@ -143,7 +152,7 @@ export default function FoldersView({
                           <input
                             ref={variantInputRef}
                             className="inline-folder-input"
-                            placeholder="e.g. P1, P2, U3..."
+                            placeholder="Create paper here"
                             value={variantDraft}
                             onChange={(e) => setVariantDraft(e.target.value)}
                             onKeyDown={(e) => {
@@ -169,6 +178,16 @@ export default function FoldersView({
               );
             })}
 
+            {folders.length === 0 && !creatingSubjectFolder && (
+              <button
+                type="button"
+                className="folder-placeholder-btn"
+                onClick={() => onTriggerCreateSubject('folders')}
+              >
+                + Create subject here
+              </button>
+            )}
+
             {creatingSubjectFolder && (
               <form
                 className="inline-folder-form"
@@ -181,7 +200,7 @@ export default function FoldersView({
                 <input
                   ref={subjectInputRef}
                   className="inline-folder-input"
-                  placeholder="Subject name (e.g. Math)..."
+                  placeholder="Create subject here"
                   value={subjectDraft}
                   onChange={(e) => setSubjectDraft(e.target.value)}
                   onKeyDown={(e) => {

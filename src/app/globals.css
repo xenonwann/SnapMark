@@ -471,6 +471,36 @@ body.dark .subfolder-row.active {
   color: #fff;
 }
 
+.folder-placeholder-btn {
+  width: 100%;
+  text-align: left;
+  background: transparent;
+  border: 1.5px dashed var(--border);
+  border-radius: 6px;
+  padding: 6px 9px;
+  margin: 3px 0;
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--text-muted);
+  cursor: pointer;
+  transition: border-color 0.16s, color 0.16s, background 0.16s;
+}
+
+.folder-placeholder-btn:hover {
+  border-color: var(--accent);
+  color: var(--accent-dark);
+  background: var(--accent-soft);
+}
+
+body.dark .folder-placeholder-btn:hover {
+  color: var(--accent);
+}
+
+.folder-placeholder-btn.sub {
+  font-size: 0.74rem;
+  padding: 4px 8px;
+}
+
 .empty-state-box {
   padding: 28px 18px;
   text-align: center;

@@ -282,17 +282,13 @@ drop policy if exists "progress_snapshots_delete_own" on public.progress_snapsho
 create policy "progress_snapshots_delete_own" on public.progress_snapshots
   for delete using (auth.uid() = user_id);
 
--- 7. Auto-provision profile + default two-layer starter folders on signup
+-- 7. Auto-provision profile on signup (no built-in starter folders)
 create or replace function public.handle_new_user()
 returns trigger
 language plpgsql
 security definer
 set search_path = public
 as $$
-declare
-  v_math_id uuid;
-  v_phys_id uuid;
-  v_chem_id uuid;
 begin
   insert into public.profiles (id, full_name, email, exam_board)
   values (
@@ -302,34 +298,6 @@ begin
     coalesce(nullif(trim(new.raw_user_meta_data->>'exam_board'), ''), 'Edexcel IAL')
   )
   on conflict (id) do nothing;
-
-  insert into public.subject_folders (user_id, name, sort_order)
-  values (new.id, 'Mathematics', 1)
-  returning id into v_math_id;
-
-  insert into public.paper_folders (user_id, subject_folder_id, name, sort_order)
-  values
-    (new.id, v_math_id, 'P1', 1),
-    (new.id, v_math_id, 'P2', 2),
-    (new.id, v_math_id, 'M1', 3);
-
-  insert into public.subject_folders (user_id, name, sort_order)
-  values (new.id, 'Physics', 2)
-  returning id into v_phys_id;
-
-  insert into public.paper_folders (user_id, subject_folder_id, name, sort_order)
-  values
-    (new.id, v_phys_id, 'U3', 1),
-    (new.id, v_phys_id, 'U4', 2);
-
-  insert into public.subject_folders (user_id, name, sort_order)
-  values (new.id, 'Chemistry', 3)
-  returning id into v_chem_id;
-
-  insert into public.paper_folders (user_id, subject_folder_id, name, sort_order)
-  values
-    (new.id, v_chem_id, 'U2', 1),
-    (new.id, v_chem_id, 'U4', 2);
 
   return new;
 end;
