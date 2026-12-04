@@ -1,517 +1,1270 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import { COMBO_OPTIONS, MAX_EXAM_PAGES } from '@/lib/mockData';
+import {
+  EXAM_SESSIONS,
+  EXAM_YEARS,
+  QUALIFICATIONS_BY_SYLLABUS,
+  SYLLABUSES,
+  findMatchingSchemeForSelection,
+  getPapersFor,
+  getSubjectsFor,
+  isCatalogSubject,
+  paperHasMs,
+  subjectHasMs
+} from '@/lib/examCatalog';
+import { MAX_EXAM_PAGES } from '@/lib/mockData';
 import WebcamScannerModal from './WebcamScannerModal';
 
+function naturalSort(a, b) {
+  return String(a).localeCompare(String(b), undefined, { numeric: true, sensitivity: 'base' });
+}
+
 export default function GraderView({
+  mode = 'grade',
+  initialStep = 'details',
+  syllabus,
+  qualification,
   role,
-  board,
-  folders,
-  selectedFolderId,
-  selectedVariantId,
-  queuedPages,
-  paperDetails,
-  detectState,
+  folders = [],
+  markingSchemes = [],
   activeMarkingScheme,
-  markingSchemesCount,
+  queuedPages = [],
+  msQueuedPages = [],
+  msVerifiedForPages = false,
+  paperDetails,
   teacherStudentName,
+  isParsingMs = false,
+  onBackToDashboard,
+  onAnalyzeTarget,
+  onChangeSyllabusQualification,
+  onChangePaperDetails,
+  onSelectMarkingScheme,
   onChangeTargetFolder,
   onChangeTeacherStudentName,
   onAddFiles,
   onAddWebcamPages,
   onMoveQueuedPage,
-  onReorderQueuedPages,
   onRemoveQueuedPage,
   onClearQueuedPages,
-  onChangePaperDetails,
-  onSyncFromPaperCode,
+  onAddMsFiles,
+  onAddMsWebcamPages,
+  onRemoveMsPage,
+  onClearMsPages,
+  onParseMsPages,
   onOpenMsModal,
   onStartScan,
-  onOpenBoardSettings,
+  onTriggerCreateSubject,
+  onTriggerCreateVariant,
   onShowToast
 }) {
-  const fileInputRef = useRef(null);
-  const msInputRef = useRef(null);
-  const [scannerOpen, setScannerOpen] = useState(false);
-  const [manualOpen, setManualOpen] = useState(false);
-  const [openCombo, setOpenCombo] = useState(null);
-  const [dragIndex, setDragIndex] = useState(null);
-  const [dropIndex, setDropIndex] = useState(null);
+  const isAnalyze = mode === 'analyze';
+  const [subStep, setSubStep] = useState(initialStep);
+  const [isCustomMode, setIsCustomMode] = useState(Boolean(paperDetails?.isCustom));
+  const [activeDetailStep, setActiveDetailStep] = useState(
+    initialStep === 'upload' ? 0 : isAnalyze ? 4 : 3
+  );
+  const [subjectSource, setSubjectSource] = useState('all');
+  const [paperSource, setPaperSource] = useState('all');
+  const [useOwnMs, setUseOwnMs] = useState(false);
+
+  const [answerScannerOpen, setAnswerScannerOpen] = useState(false);
+  const [msScannerOpen, setMsScannerOpen] = useState(false);
+
+  const answerFileInputRef = useRef(null);
+  const msFileInputRef = useRef(null);
+  const stepRefs = useRef({});
 
   useEffect(() => {
-    if (detectState.kind === 'fail') {
-      setManualOpen(true);
-    } else if (detectState.kind === 'found' || detectState.kind === '') {
-      setManualOpen(false);
+    setSubStep(isAnalyze ? 'details' : initialStep);
+    if (isAnalyze) {
+      setIsCustomMode(false);
+      setActiveDetailStep(4);
+    } else if (initialStep === 'details') {
+      setActiveDetailStep(paperDetails?.isCustom ? 'custom-folder' : 3);
     }
-  }, [detectState.kind]);
+  }, [initialStep, mode]);
 
   useEffect(() => {
-    const handleDocClick = (e) => {
-      if (!e.target.closest('.combo-field')) {
-        setOpenCombo(null);
-      }
-    };
-    document.addEventListener('click', handleDocClick);
-    return () => document.removeEventListener('click', handleDocClick);
-  }, []);
-
-  const folderOptions = [];
-  folders.forEach((f) => {
-    if (Array.isArray(f.variants) && f.variants.length > 0) {
-      f.variants.forEach((v) => {
-        folderOptions.push({
-          value: `${f.id}::${v.id}`,
-          label: `${f.name} / ${v.name}`
-        });
-      });
-    } else {
-      folderOptions.push({
-        value: `${f.id}::`,
-        label: f.name
-      });
+    if (subStep !== 'details' || !activeDetailStep) return;
+    const el = stepRefs.current[activeDetailStep];
+    if (el) {
+      setTimeout(() => {
+        el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      }, 60);
     }
+  }, [activeDetailStep, subStep]);
+
+  const currentYear = paperDetails?.year || '';
+  const currentTerm = paperDetails?.term || '';
+  const currentSubject = paperDetails?.subject || '';
+  const currentPaper = paperDetails?.paper || '';
+
+  const yearDone = Boolean(currentYear && currentTerm);
+  const subjectDone = Boolean(currentSubject);
+  const paperDone = Boolean(currentPaper);
+
+  const qualList =
+    QUALIFICATIONS_BY_SYLLABUS[syllabus] || QUALIFICATIONS_BY_SYLLABUS['Pearson Edexcel'];
+
+  const allSubjects = getSubjectsFor(syllabus, qualification);
+  const folderSubjects = [...folders].sort((a, b) => naturalSort(a.name, b.name));
+  const customFolders = folders
+    .filter((f) => Boolean(f.isCustom) || !isCatalogSubject(f.name))
+    .sort((a, b) => naturalSort(a.name, b.name));
+
+  const matchingFolder = folders.find(
+    (f) => f.name.toLowerCase() === currentSubject.toLowerCase()
+  );
+  const allPapers = getPapersFor(syllabus, qualification, currentSubject);
+  const folderPapers = matchingFolder
+    ? [...(matchingFolder.variants || [])].sort((a, b) => naturalSort(a.name, b.name))
+    : [];
+
+  const matchedLibraryScheme = findMatchingSchemeForSelection(markingSchemes, {
+    syllabus,
+    qualification,
+    year: currentYear,
+    term: currentTerm,
+    subject: currentSubject,
+    paper: currentPaper
   });
 
-  const activeTargetValue = `${selectedFolderId || ''}::${selectedVariantId || ''}`;
+  const hasReadyMs = !isCustomMode && Boolean(matchedLibraryScheme);
 
-  const renderComboField = (key, label, placeholder) => {
-    const val = paperDetails[key] || '';
-    const filtered = COMBO_OPTIONS[key].filter((opt) =>
-      opt.toLowerCase().includes(val.toLowerCase())
-    );
-    const isOpen = openCombo === key;
+  const summaryParts = isCustomMode
+    ? ['Custom paper', currentSubject || 'Custom folder', currentPaper || 'Custom paper'].filter(Boolean)
+    : [
+        syllabus,
+        qualification,
+        currentSubject || 'Subject',
+        yearDone ? `${currentYear} ${currentTerm}` : 'Year / Session',
+        currentPaper || 'Paper'
+      ].filter(Boolean);
 
-    return (
-      <div className="combo-field" data-combo={key} key={key}>
-        <label>{label}</label>
-        <div className="combo-input-wrap">
-          <input
-            type="text"
-            className="combo-input"
-            placeholder={placeholder}
-            autoComplete="off"
-            value={val}
-            onFocus={() => setOpenCombo(key)}
-            onChange={(e) => {
-              onChangePaperDetails(key, e.target.value);
-              setOpenCombo(key);
-            }}
-          />
-          <button
-            type="button"
-            className="combo-arrow-btn"
-            onClick={() => setOpenCombo((prev) => (prev === key ? null : key))}
-            aria-label={`Toggle ${key} list`}
-          >
-            ▾
-          </button>
-        </div>
-        <div className={`combo-dropdown${isOpen ? ' open' : ''}`}>
-          {filtered.length > 0 ? (
-            filtered.map((opt) => (
-              <div
-                key={opt}
-                className="combo-option"
-                onClick={() => {
-                  onChangePaperDetails(key, opt);
-                  setOpenCombo(null);
-                }}
-              >
-                {opt}
-              </div>
-            ))
-          ) : (
-            <div className="combo-option" style={{ color: 'var(--text-muted)', cursor: 'default' }}>
-              No matching {key}
-            </div>
-          )}
-        </div>
-      </div>
-    );
+  const handleToggleCustomMode = () => {
+    const next = !isCustomMode;
+    setIsCustomMode(next);
+    onChangePaperDetails('isCustom', next);
+    onChangePaperDetails('subject', '');
+    onChangePaperDetails('paper', '');
+    onChangePaperDetails('paperCode', '');
+    if (next) {
+      onChangePaperDetails('year', '');
+      onChangePaperDetails('term', '');
+      setActiveDetailStep('custom-folder');
+    } else {
+      setActiveDetailStep(3);
+    }
   };
 
-  return (
-    <section className="view-section active" id="view-grader">
-      <div className="grader-header">
+  const handleSelectSyllabus = (nextSyl) => {
+    const nextQuals = QUALIFICATIONS_BY_SYLLABUS[nextSyl] || ['O Level', 'A Level'];
+    const nextQual = nextQuals.includes(qualification) ? qualification : nextQuals[0];
+    onChangeSyllabusQualification(nextSyl, nextQual);
+    onChangePaperDetails('subject', '');
+    onChangePaperDetails('paper', '');
+    onChangePaperDetails('paperCode', '');
+    setActiveDetailStep(2);
+  };
+
+  const handleSelectQualification = (nextQual) => {
+    onChangeSyllabusQualification(syllabus, nextQual);
+    onChangePaperDetails('subject', '');
+    onChangePaperDetails('paper', '');
+    onChangePaperDetails('paperCode', '');
+    setActiveDetailStep(isAnalyze ? 4 : isCustomMode ? 'custom-folder' : yearDone ? 4 : 3);
+  };
+
+  const handlePickYear = (yr) => {
+    onChangePaperDetails('year', yr);
+    if (currentTerm) {
+      setActiveDetailStep(4);
+    }
+  };
+
+  const handlePickSession = (sess) => {
+    onChangePaperDetails('term', sess);
+    if (currentYear) {
+      setActiveDetailStep(4);
+    }
+  };
+
+  const handleSelectSubject = (subjName, folderId = null) => {
+    onChangePaperDetails('subject', subjName);
+    onChangePaperDetails('paper', '');
+    onChangePaperDetails('paperCode', '');
+    const targetF =
+      (folderId && folders.find((f) => f.id === folderId)) ||
+      folders.find((f) => f.name.toLowerCase() === subjName.toLowerCase());
+    if (targetF) {
+      onChangeTargetFolder(targetF.id, null);
+    }
+    setActiveDetailStep(isCustomMode ? 'custom-paper' : 5);
+  };
+
+  const handleSelectPaper = (paperName, variantId = null) => {
+    if (isAnalyze && onAnalyzeTarget) {
+      onAnalyzeTarget({
+        subject: currentSubject,
+        comp: paperName,
+        syllabus,
+        qualification
+      });
+      return;
+    }
+
+    onChangePaperDetails('paper', paperName);
+    const matched = findMatchingSchemeForSelection(markingSchemes, {
+      syllabus,
+      qualification,
+      year: currentYear,
+      term: currentTerm,
+      subject: currentSubject,
+      paper: paperName
+    });
+    if (matched) {
+      onSelectMarkingScheme(matched.id);
+      onChangePaperDetails('paperCode', matched.paper_code || paperName);
+    } else {
+      onSelectMarkingScheme('');
+      onChangePaperDetails('paperCode', paperName);
+    }
+
+    if (matchingFolder) {
+      const targetV =
+        (variantId && matchingFolder.variants?.find((v) => v.id === variantId)) ||
+        matchingFolder.variants?.find(
+          (v) => v.name.toLowerCase() === paperName.toLowerCase()
+        );
+      onChangeTargetFolder(matchingFolder.id, targetV ? targetV.id : null);
+    }
+
+    setUseOwnMs(false);
+    setSubStep('upload');
+  };
+
+  const renderCollapsedBar = (stepKey, label, valueText, onEdit, badgeText = '', extraAction = null) => (
+    <div className="step-collapsed-bar" key={`step-${stepKey}`}>
+      <div className="step-collapsed-left">
+        <span className="step-tick" aria-hidden="true">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2.8" strokeLinecap="round" strokeLinejoin="round">
+            <polyline points="20 6 9 17 4 12" />
+          </svg>
+        </span>
         <div>
-          <h1>SnapMarker</h1>
-          <p>Let the AI-powered grader scan your paper and get results in real time!</p>
-        </div>
-        <div className="board-helper">
-          Can’t find your marking schemes? <strong>{board}</strong>
-          <button type="button" onClick={onOpenBoardSettings}>
-            &lt;change&gt;
-          </button>
+          <div className="step-collapsed-label">
+            <span>{label}</span>
+            {badgeText && <span className="step-default-badge">{badgeText}</span>}
+          </div>
+          <div className="step-collapsed-value">{valueText}</div>
         </div>
       </div>
-
-      <div className="step-card">
-        <div className="step-badge">
-          <span className="step-num">1</span> Upload your paper
-        </div>
-
-        <div className={`teacher-student-box${role === 'teacher' ? ' visible' : ''}`}>
-          <label
-            htmlFor="teacherStudentNameInput"
-            style={{
-              display: 'block',
-              fontSize: '0.8rem',
-              fontWeight: 800,
-              textTransform: 'uppercase',
-              letterSpacing: '0.04em',
-              color: 'var(--accent-dark)',
-              marginBottom: 6
-            }}
-          >
-            Student Name (Required for Teacher Grading)
-          </label>
-          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10, alignItems: 'center' }}>
-            <input
-              type="text"
-              id="teacherStudentNameInput"
-              className="form-control"
-              style={{ maxWidth: 340, background: 'var(--bg-surface)' }}
-              placeholder="Enter student name..."
-              value={teacherStudentName}
-              onChange={(e) => onChangeTeacherStudentName(e.target.value)}
-            />
-            <span style={{ fontSize: '0.82rem', color: 'var(--text-secondary)' }}>
-              Marks &amp; feedback will be logged directly to this student&apos;s profile.
-            </span>
-          </div>
-        </div>
-
-        <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 10, marginBottom: 14 }}>
-          <label
-            htmlFor="graderTargetFolderSelect"
-            style={{ fontSize: '0.82rem', fontWeight: 700, color: 'var(--text-secondary)' }}
-          >
-            Save scan to folder:
-          </label>
-          <select
-            id="graderTargetFolderSelect"
-            className="form-control"
-            style={{ maxWidth: 290, padding: '7px 12px', fontSize: '0.86rem', fontWeight: 600 }}
-            value={activeTargetValue}
-            onChange={(e) => {
-              const [fId, vId] = e.target.value.split('::');
-              onChangeTargetFolder(fId, vId || null);
-            }}
-          >
-            {folderOptions.length === 0 ? (
-              <option value="::">No folders yet — create one in sidebar</option>
-            ) : (
-              folderOptions.map((opt) => (
-                <option key={opt.value} value={opt.value}>
-                  {opt.label}
-                </option>
-              ))
-            )}
-          </select>
-        </div>
-
-        <input
-          ref={fileInputRef}
-          type="file"
-          accept=".pdf,image/png,image/jpeg"
-          multiple
-          style={{ display: 'none' }}
-          onChange={(e) => {
-            const files = Array.from(e.target.files || []);
-            if (files.length) onAddFiles(files);
-            e.target.value = '';
-          }}
-        />
-
-        <div className="upload-grid">
-          <div
-            className={`upload-box${queuedPages.length > 0 ? ' has-file' : ''}`}
-            onClick={() => fileInputRef.current?.click()}
-          >
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-              <path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z" />
-            </svg>
-            <div className="title">Upload from device</div>
-            <div className="hint">Accepted formats: PDF, PNG, JPG (up to 30 pages)</div>
-          </div>
-
-          <div
-            style={{
-              textAlign: 'center',
-              fontWeight: 800,
-              fontSize: '0.82rem',
-              color: 'var(--text-muted)',
-              textTransform: 'uppercase'
-            }}
-          >
-            or
-          </div>
-
-          <div
-            className="upload-box"
-            onClick={() => {
-              if (queuedPages.length >= MAX_EXAM_PAGES) {
-                onShowToast(`Submission already has ${MAX_EXAM_PAGES} pages.`);
-                return;
-              }
-              setScannerOpen(true);
-            }}
-          >
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-              <path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z" />
-              <circle cx="12" cy="13" r="4" />
-            </svg>
-            <div className="title">Live Webcam Scanner</div>
-            <div className="hint">
-              Auto-contrast &amp; grayscale cleanup • capture up to 30 pages
-            </div>
-          </div>
-        </div>
-
-        <div className="grader-helper-bar">
-          <span className={`page-count-pill${queuedPages.length > 0 ? ' has-pages' : ''}`}>
-            {queuedPages.length} / {MAX_EXAM_PAGES} pages queued
-          </span>
-        </div>
-
-        {queuedPages.length > 0 && (
-          <div className="page-tray">
-            <div className="page-tray-header">
-              <div>
-                <div className="page-tray-title">
-                  Grouped Exam Submission ({queuedPages.length} / {MAX_EXAM_PAGES} pages)
-                </div>
-                <div className="page-tray-sub">
-                  Drag cards or use arrows to reorder pages before scanning.
-                </div>
-              </div>
-              <button
-                type="button"
-                className="secondary-btn qbtn"
-                style={{ color: 'var(--danger)' }}
-                onClick={onClearQueuedPages}
-              >
-                Clear all
-              </button>
-            </div>
-
-            <div className="page-tray-grid">
-              {queuedPages.map((pg, idx) => (
-                <div
-                  key={pg.id}
-                  className={`page-thumb-card${dropIndex === idx ? ' page-drop-active' : ''}`}
-                  draggable
-                  onDragStart={() => setDragIndex(idx)}
-                  onDragOver={(e) => {
-                    e.preventDefault();
-                    if (dropIndex !== idx) setDropIndex(idx);
-                  }}
-                  onDrop={(e) => {
-                    e.preventDefault();
-                    if (dragIndex !== null && dragIndex !== idx) {
-                      onReorderQueuedPages(dragIndex, idx);
-                    }
-                    setDragIndex(null);
-                    setDropIndex(null);
-                  }}
-                  onDragEnd={() => {
-                    setDragIndex(null);
-                    setDropIndex(null);
-                  }}
-                >
-                  <div className="page-thumb-top">
-                    <span className="page-order-badge">P{idx + 1}</span>
-                    <span className="page-source-pill">{pg.source}</span>
-                  </div>
-
-                  <div className="page-thumb-preview">
-                    {pg.isImage && pg.previewUrl ? (
-                      <img src={pg.previewUrl} alt={pg.name} />
-                    ) : (
-                      <div style={{ fontSize: '0.75rem', fontWeight: 700, color: 'var(--text-secondary)' }}>
-                        <div style={{ fontSize: '1.5rem', marginBottom: 4 }}>📄</div>
-                        PDF Document
-                      </div>
-                    )}
-                  </div>
-
-                  <div className="page-thumb-name" title={pg.name}>
-                    {pg.name}
-                  </div>
-
-                  <div className="page-thumb-controls">
-                    <button
-                      type="button"
-                      disabled={idx === 0}
-                      onClick={() => onMoveQueuedPage(idx, -1)}
-                      title="Move page earlier"
-                    >
-                      ←
-                    </button>
-                    <button
-                      type="button"
-                      disabled={idx === queuedPages.length - 1}
-                      onClick={() => onMoveQueuedPage(idx, 1)}
-                      title="Move page later"
-                    >
-                      →
-                    </button>
-                    <button
-                      type="button"
-                      className="remove-btn"
-                      onClick={() => onRemoveQueuedPage(pg.id)}
-                      title="Remove page"
-                    >
-                      ×
-                    </button>
-                  </div>
-                </div>
-              ))}
-            </div>
-          </div>
-        )}
+      <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+        {extraAction}
+        <button type="button" className="step-change-btn" onClick={onEdit}>
+          Change
+        </button>
       </div>
+    </div>
+  );
 
-      <div className="step-card" id="detailsCard">
-        <div className="step-badge">
-          <span className="step-num">2</span> Paper details
-        </div>
-
-        <div className={`detect-box${detectState.kind ? ` ${detectState.kind}` : ''}`}>
-          <span style={{ fontSize: '1.3rem' }}>{detectState.icon}</span>
-          <div style={{ flex: 1, minWidth: 0 }}>
-            <div style={{ fontWeight: 800 }}>{detectState.title}</div>
-            <div style={{ fontSize: '0.84rem', color: 'var(--text-secondary)' }}>
-              {detectState.sub}
-            </div>
-          </div>
-          {(detectState.kind === 'found' || detectState.kind === 'fail') && (
-            <button
-              type="button"
-              className="secondary-btn qbtn"
-              onClick={() => setManualOpen((prev) => !prev)}
-            >
-              {manualOpen ? 'Hide details' : 'Edit details'}
+  // Sub-step 1: Progressive Paper Details Selection (or Progress Analyze Selection)
+  if (subStep === 'details') {
+    return (
+      <section className="view-section active grade-flow-view" id="view-grade-flow">
+        <div className="grade-flow-shell">
+          <div className="flow-top-bar">
+            <button type="button" className="flow-back-btn" onClick={onBackToDashboard}>
+              &larr; {isAnalyze ? 'Progress' : 'Dashboard'}
             </button>
-          )}
-        </div>
-
-        {manualOpen && (
-          <div style={{ marginTop: 16 }}>
-            <div className="combo-grid">
-              {renderComboField('subject', 'Subject', 'Type or select...')}
-              {renderComboField('year', 'Year', 'e.g. 2024')}
-              {renderComboField('term', 'Term', 'May / Oct / Jan')}
-              {renderComboField('paper', 'Paper', 'e.g. U3 / WPH13')}
+            <div className="flow-header-text">
+              <div className="flow-eyebrow">{isAnalyze ? 'PROGRESS ANALYTICS' : 'NEW PAPER'}</div>
+              <h1 className="flow-title">
+                {isAnalyze ? 'Analyze progress' : 'Grade your paper'}
+              </h1>
+              <p className="flow-subtitle">
+                {isAnalyze
+                  ? 'Pick a subject to analyze combined performance, or choose a specific paper.'
+                  : 'Choose your exam details, then upload your completed paper.'}
+              </p>
             </div>
+          </div>
 
-            <div className="or-divider">or</div>
-
-            <div className="paper-code-row">
-              <div className="paper-code-input-group">
-                <label
-                  htmlFor="paperCodeInput"
-                  style={{ fontSize: '0.86rem', fontWeight: 700, whiteSpace: 'nowrap' }}
-                >
-                  Enter paper code:
-                </label>
-                <input
-                  type="text"
-                  id="paperCodeInput"
-                  className="text-input"
-                  value={paperDetails.paperCode}
-                  placeholder="e.g. WMA01, WPH13"
-                  onChange={(e) => onSyncFromPaperCode(e.target.value)}
-                />
-              </div>
-              {detectState.kind !== 'fail' && (
-                <div className="status-pill">
-                  <span>●</span> Status: Found
+          <div className="step-accordion">
+            {/* Step 1: Syllabus */}
+            <div ref={(el) => { stepRefs.current[1] = el; }}>
+              {activeDetailStep === 1 ? (
+                <div className="step-expanded-card">
+                  <div className="step-expanded-head">
+                    <span className="step-num-badge">1</span>
+                    <div>
+                      <div className="step-expanded-title">
+                        Syllabus <span className="step-default-badge">Default</span>
+                      </div>
+                      <div className="step-expanded-sub">Select your examination board</div>
+                    </div>
+                  </div>
+                  <div className="choice-grid">
+                    {SYLLABUSES.map((syl) => (
+                      <button
+                        type="button"
+                        key={syl}
+                        className={`choice-tile${syllabus === syl ? ' selected' : ''}`}
+                        onClick={() => handleSelectSyllabus(syl)}
+                      >
+                        {syl}
+                      </button>
+                    ))}
+                  </div>
                 </div>
+              ) : (
+                renderCollapsedBar(1, 'Syllabus', syllabus, () => setActiveDetailStep(1), 'Default')
               )}
             </div>
-          </div>
-        )}
 
-        <div className="ms-row">
-          <span>
-            {activeMarkingScheme ? (
-              <>
-                Marking scheme:{' '}
-                <strong>
-                  {activeMarkingScheme.paper_code}
-                  {activeMarkingScheme.year ? ` (${activeMarkingScheme.year} ${activeMarkingScheme.term || ''})` : ''}
-                </strong>{' '}
-                • {activeMarkingScheme.questions.length} Qs • {activeMarkingScheme.total_marks} marks{' '}
-                <span
-                  className={
-                    activeMarkingScheme.source_type === 'preverified'
-                      ? 'ms-badge-verified'
-                      : 'ms-badge-custom'
-                  }
-                  style={{ marginLeft: 4 }}
+            {/* Step 2: Qualification */}
+            <div ref={(el) => { stepRefs.current[2] = el; }}>
+              {activeDetailStep === 2 ? (
+                <div className="step-expanded-card">
+                  <div className="step-expanded-head">
+                    <span className="step-num-badge">2</span>
+                    <div>
+                      <div className="step-expanded-title">
+                        Qualification <span className="step-default-badge">Default</span>
+                      </div>
+                      <div className="step-expanded-sub">Choose your qualification level</div>
+                    </div>
+                  </div>
+                  <div className="choice-grid">
+                    {qualList.map((qual) => (
+                      <button
+                        type="button"
+                        key={qual}
+                        className={`choice-tile${qualification === qual ? ' selected' : ''}`}
+                        onClick={() => handleSelectQualification(qual)}
+                      >
+                        {qual}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              ) : (
+                renderCollapsedBar(
+                  2,
+                  'Qualification',
+                  qualification,
+                  () => setActiveDetailStep(2),
+                  'Default'
+                )
+              )}
+            </div>
+
+            {/* Custom Paper Mode Toggle (Grade flow only) */}
+            {!isAnalyze && (
+              <div className="custom-paper-mode-bar">
+                <button
+                  type="button"
+                  role="checkbox"
+                  aria-checked={isCustomMode}
+                  className={`own-ms-toggle${isCustomMode ? ' checked' : ''}`}
+                  onClick={handleToggleCustomMode}
                 >
-                  {activeMarkingScheme.source_type === 'preverified' ? 'Verified' : 'Custom Verified'}
+                  <span className="own-ms-circle" aria-hidden="true">
+                    {isCustomMode && (
+                      <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" strokeWidth="3">
+                        <polyline points="20 6 9 17 4 12" />
+                      </svg>
+                    )}
+                  </span>
+                  <span>Grade custom paper</span>
+                </button>
+                <span className="custom-mode-hint">
+                  {isCustomMode
+                    ? 'Select directly from your custom folders'
+                    : 'For school tests, mock papers, or custom folders'}
                 </span>
+              </div>
+            )}
+
+            {isCustomMode ? (
+              <>
+                <div ref={(el) => { stepRefs.current['custom-folder'] = el; }}>
+                  {activeDetailStep === 'custom-folder' ? (
+                    <div className="step-expanded-card step-expanded-tall">
+                      <div className="step-expanded-head">
+                        <span className="step-num-badge">3</span>
+                        <div>
+                          <div className="step-expanded-title">Custom folder</div>
+                          <div className="step-expanded-sub">
+                            Choose one of your custom subject folders
+                          </div>
+                        </div>
+                      </div>
+
+                      {customFolders.length === 0 ? (
+                        <div className="empty-folder-step-box">
+                          <p>No custom folder created yet</p>
+                          <button
+                            type="button"
+                            className="primary-btn"
+                            style={{ padding: '9px 16px', fontSize: '0.86rem' }}
+                            onClick={() => onTriggerCreateSubject('sidebar', 'custom')}
+                          >
+                            + Create custom folder
+                          </button>
+                        </div>
+                      ) : (
+                        <div className="choice-grid">
+                          {customFolders.map((folder) => (
+                            <button
+                              type="button"
+                              key={folder.id}
+                              className={`choice-tile${
+                                currentSubject === folder.name ? ' selected' : ''
+                              }`}
+                              onClick={() => handleSelectSubject(folder.name, folder.id)}
+                            >
+                              <span>{folder.name}</span>
+                            </button>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  ) : subjectDone ? (
+                    renderCollapsedBar('custom-folder', 'Custom folder', currentSubject, () =>
+                      setActiveDetailStep('custom-folder')
+                    )
+                  ) : null}
+                </div>
+
+                <div ref={(el) => { stepRefs.current['custom-paper'] = el; }}>
+                  {activeDetailStep === 'custom-paper' ? (
+                    <div className="step-expanded-card step-expanded-tall">
+                      <div className="step-expanded-head">
+                        <span className="step-num-badge">4</span>
+                        <div>
+                          <div className="step-expanded-title">Custom paper</div>
+                          <div className="step-expanded-sub">
+                            Choose the custom paper inside {currentSubject}
+                          </div>
+                        </div>
+                      </div>
+
+                      {!matchingFolder || folderPapers.length === 0 ? (
+                        <div className="empty-folder-step-box">
+                          <p>No custom paper created in {currentSubject} yet</p>
+                          {matchingFolder && (
+                            <button
+                              type="button"
+                              className="primary-btn"
+                              style={{ padding: '9px 16px', fontSize: '0.86rem' }}
+                              onClick={() => onTriggerCreateVariant(matchingFolder.id, 'sidebar')}
+                            >
+                              + Create custom paper
+                            </button>
+                          )}
+                        </div>
+                      ) : (
+                        <div className="choice-grid">
+                          {folderPapers.map((variant) => (
+                            <button
+                              type="button"
+                              key={variant.id}
+                              className={`choice-tile${
+                                currentPaper === variant.name ? ' selected' : ''
+                              }`}
+                              onClick={() => handleSelectPaper(variant.name, variant.id)}
+                            >
+                              <span>{variant.name}</span>
+                            </button>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  ) : paperDone ? (
+                    renderCollapsedBar('custom-paper', 'Custom paper', currentPaper, () =>
+                      setActiveDetailStep('custom-paper')
+                    )
+                  ) : null}
+                </div>
               </>
             ) : (
-              detectState.msLabel || 'Marking scheme: choose a verified scheme or upload a PDF/image'
+              <>
+                {/* Step 3: Exam Year and Session (Grade flow only) */}
+                {!isAnalyze && (
+                  <div ref={(el) => { stepRefs.current[3] = el; }}>
+                    {activeDetailStep === 3 ? (
+                      <div className="step-expanded-card step-expanded-tall">
+                        <div className="step-expanded-head">
+                          <span className="step-num-badge">3</span>
+                          <div>
+                            <div className="step-expanded-title">Exam year and session</div>
+                            <div className="step-expanded-sub">
+                              Select the exam year and sitting
+                            </div>
+                          </div>
+                        </div>
+
+                        <div className="year-pill-grid">
+                          {EXAM_YEARS.map((yr) => (
+                            <button
+                              type="button"
+                              key={yr}
+                              className={`year-session-btn${currentYear === yr ? ' selected' : ''}`}
+                              onClick={() => handlePickYear(yr)}
+                            >
+                              {yr}
+                            </button>
+                          ))}
+                        </div>
+
+                        <div className="year-session-divider" />
+
+                        <div className="session-pill-grid">
+                          {EXAM_SESSIONS.map((sess) => (
+                            <button
+                              type="button"
+                              key={sess}
+                              className={`year-session-btn${currentTerm === sess ? ' selected' : ''}`}
+                              onClick={() => handlePickSession(sess)}
+                            >
+                              {sess}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                    ) : yearDone ? (
+                      renderCollapsedBar(
+                        3,
+                        'Exam year and session',
+                        `${currentYear} · ${currentTerm}`,
+                        () => setActiveDetailStep(3)
+                      )
+                    ) : null}
+                  </div>
+                )}
+
+                {/* Step 4: Subject */}
+                <div ref={(el) => { stepRefs.current[4] = el; }}>
+                  {activeDetailStep === 4 ? (
+                    <div className="step-expanded-card step-expanded-tall">
+                      <div className="step-expanded-head spread">
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+                          <span className="step-num-badge">{isAnalyze ? '3' : '4'}</span>
+                          <div>
+                            <div className="step-expanded-title">Subject</div>
+                            <div className="step-expanded-sub">
+                              {isAnalyze
+                                ? 'Choose a subject to analyze overall or drill into a paper'
+                                : 'Select the subject you are grading'}{' '}
+                              <span className="ms-legend-dot">• Green = marking scheme ready</span>
+                            </div>
+                          </div>
+                        </div>
+                        <div className="source-toggle" role="tablist" aria-label="Subject source">
+                          <button
+                            type="button"
+                            className={`source-toggle-btn${subjectSource === 'all' ? ' active' : ''}`}
+                            onClick={() => setSubjectSource('all')}
+                          >
+                            All folders
+                          </button>
+                          <button
+                            type="button"
+                            className={`source-toggle-btn${subjectSource === 'folder' ? ' active' : ''}`}
+                            onClick={() => setSubjectSource('folder')}
+                          >
+                            From folder
+                          </button>
+                        </div>
+                      </div>
+
+                      {subjectSource === 'all' ? (
+                        <div className="choice-grid">
+                          {allSubjects.map((subj) => {
+                            const hasMs = subjectHasMs(markingSchemes, {
+                              syllabus,
+                              qualification,
+                              subject: subj
+                            });
+                            return isAnalyze ? (
+                              <div
+                                key={subj}
+                                className={`choice-tile analyze-tile${hasMs ? ' has-ms' : ''}${
+                                  currentSubject === subj ? ' selected' : ''
+                                }`}
+                                onClick={() => handleSelectSubject(subj)}
+                              >
+                                <div className="analyze-tile-top">
+                                  <span>{subj}</span>
+                                  {hasMs && <span className="ms-ready-tag">MS</span>}
+                                </div>
+                                <div className="analyze-tile-actions">
+                                  <button
+                                    type="button"
+                                    className="analyze-mini-btn"
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      onAnalyzeTarget?.({
+                                        subject: subj,
+                                        comp: 'Overall',
+                                        syllabus,
+                                        qualification
+                                      });
+                                    }}
+                                  >
+                                    Analyze
+                                  </button>
+                                  <span className="analyze-papers-hint">Papers &rsaquo;</span>
+                                </div>
+                              </div>
+                            ) : (
+                              <button
+                                type="button"
+                                key={subj}
+                                className={`choice-tile${hasMs ? ' has-ms' : ''}${
+                                  currentSubject === subj ? ' selected' : ''
+                                }`}
+                                onClick={() => handleSelectSubject(subj)}
+                              >
+                                <span>{subj}</span>
+                                {hasMs && <span className="ms-ready-tag">MS</span>}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      ) : folderSubjects.length === 0 ? (
+                        <div className="empty-folder-step-box">
+                          <p>No folder created yet</p>
+                          <button
+                            type="button"
+                            className="primary-btn"
+                            style={{ padding: '9px 16px', fontSize: '0.86rem' }}
+                            onClick={() => onTriggerCreateSubject('sidebar')}
+                          >
+                            + Create a subject folder
+                          </button>
+                        </div>
+                      ) : (
+                        <div className="choice-grid">
+                          {folderSubjects.map((folder) => {
+                            const hasMs = subjectHasMs(markingSchemes, {
+                              syllabus,
+                              qualification,
+                              subject: folder.name
+                            });
+                            return isAnalyze ? (
+                              <div
+                                key={folder.id}
+                                className={`choice-tile analyze-tile${hasMs ? ' has-ms' : ''}${
+                                  currentSubject === folder.name ? ' selected' : ''
+                                }`}
+                                onClick={() => handleSelectSubject(folder.name, folder.id)}
+                              >
+                                <div className="analyze-tile-top">
+                                  <span>{folder.name}</span>
+                                  {hasMs && <span className="ms-ready-tag">MS</span>}
+                                </div>
+                                <div className="analyze-tile-actions">
+                                  <button
+                                    type="button"
+                                    className="analyze-mini-btn"
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      onAnalyzeTarget?.({
+                                        subject: folder.name,
+                                        comp: 'Overall',
+                                        syllabus,
+                                        qualification
+                                      });
+                                    }}
+                                  >
+                                    Analyze
+                                  </button>
+                                  <span className="analyze-papers-hint">Papers &rsaquo;</span>
+                                </div>
+                              </div>
+                            ) : (
+                              <button
+                                type="button"
+                                key={folder.id}
+                                className={`choice-tile${hasMs ? ' has-ms' : ''}${
+                                  currentSubject === folder.name ? ' selected' : ''
+                                }`}
+                                onClick={() => handleSelectSubject(folder.name, folder.id)}
+                              >
+                                <span>{folder.name}</span>
+                                {hasMs && <span className="ms-ready-tag">MS</span>}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      )}
+                    </div>
+                  ) : subjectDone ? (
+                    renderCollapsedBar(
+                      4,
+                      'Subject',
+                      currentSubject,
+                      () => setActiveDetailStep(4),
+                      '',
+                      isAnalyze ? (
+                        <button
+                          type="button"
+                          className="analyze-mini-btn"
+                          onClick={() =>
+                            onAnalyzeTarget?.({
+                              subject: currentSubject,
+                              comp: 'Overall',
+                              syllabus,
+                              qualification
+                            })
+                          }
+                        >
+                          Analyze Overall
+                        </button>
+                      ) : null
+                    )
+                  ) : null}
+                </div>
+
+                {/* Step 5: Paper */}
+                <div ref={(el) => { stepRefs.current[5] = el; }}>
+                  {activeDetailStep === 5 ? (
+                    <div className="step-expanded-card step-expanded-tall">
+                      <div className="step-expanded-head spread">
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+                          <span className="step-num-badge">{isAnalyze ? '4' : '5'}</span>
+                          <div>
+                            <div className="step-expanded-title">Paper</div>
+                            <div className="step-expanded-sub">
+                              {isAnalyze
+                                ? `Analyze a specific paper in ${currentSubject} or inspect Overall`
+                                : `Select the paper or unit for ${currentSubject}`}{' '}
+                              <span className="ms-legend-dot">• Green = marking scheme ready</span>
+                            </div>
+                          </div>
+                        </div>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                          {isAnalyze && currentSubject && (
+                            <button
+                              type="button"
+                              className="analyze-mini-btn"
+                              onClick={() =>
+                                onAnalyzeTarget?.({
+                                  subject: currentSubject,
+                                  comp: 'Overall',
+                                  syllabus,
+                                  qualification
+                                })
+                              }
+                            >
+                              Analyze {currentSubject} Overall &rarr;
+                            </button>
+                          )}
+                          <div className="source-toggle" role="tablist" aria-label="Paper source">
+                            <button
+                              type="button"
+                              className={`source-toggle-btn${paperSource === 'all' ? ' active' : ''}`}
+                              onClick={() => setPaperSource('all')}
+                            >
+                              All folders
+                            </button>
+                            <button
+                              type="button"
+                              className={`source-toggle-btn${paperSource === 'folder' ? ' active' : ''}`}
+                              onClick={() => setPaperSource('folder')}
+                            >
+                              From folder
+                            </button>
+                          </div>
+                        </div>
+                      </div>
+
+                      {paperSource === 'all' ? (
+                        <div className="choice-grid">
+                          {allPapers.map((pName) => {
+                            const hasMs = paperHasMs(markingSchemes, {
+                              syllabus,
+                              qualification,
+                              subject: currentSubject,
+                              paper: pName
+                            });
+                            return (
+                              <button
+                                type="button"
+                                key={pName}
+                                className={`choice-tile${hasMs ? ' has-ms' : ''}${
+                                  currentPaper === pName ? ' selected' : ''
+                                }`}
+                                onClick={() => handleSelectPaper(pName)}
+                              >
+                                <span>{pName}</span>
+                                {isAnalyze && <span className="analyze-mini-btn">Analyze</span>}
+                                {!isAnalyze && hasMs && <span className="ms-ready-tag">MS</span>}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      ) : !matchingFolder || folderPapers.length === 0 ? (
+                        <div className="empty-folder-step-box">
+                          <p>
+                            {!matchingFolder
+                              ? `No folder created yet for ${currentSubject}`
+                              : `No paper folder created inside ${matchingFolder.name} yet`}
+                          </p>
+                          <button
+                            type="button"
+                            className="primary-btn"
+                            style={{ padding: '9px 16px', fontSize: '0.86rem' }}
+                            onClick={() =>
+                              matchingFolder
+                                ? onTriggerCreateVariant(matchingFolder.id, 'sidebar')
+                                : onTriggerCreateSubject('sidebar')
+                            }
+                          >
+                            {matchingFolder
+                              ? `+ Create paper in ${matchingFolder.name}`
+                              : '+ Create a subject folder'}
+                          </button>
+                        </div>
+                      ) : (
+                        <div className="choice-grid">
+                          {folderPapers.map((variant) => {
+                            const hasMs = paperHasMs(markingSchemes, {
+                              syllabus,
+                              qualification,
+                              subject: currentSubject,
+                              paper: variant.name
+                            });
+                            return (
+                              <button
+                                type="button"
+                                key={variant.id}
+                                className={`choice-tile${hasMs ? ' has-ms' : ''}${
+                                  currentPaper === variant.name ? ' selected' : ''
+                                }`}
+                                onClick={() => handleSelectPaper(variant.name, variant.id)}
+                              >
+                                <span>{variant.name}</span>
+                                {isAnalyze && <span className="analyze-mini-btn">Analyze</span>}
+                                {!isAnalyze && hasMs && <span className="ms-ready-tag">MS</span>}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      )}
+                    </div>
+                  ) : paperDone ? (
+                    renderCollapsedBar(5, 'Paper', currentPaper, () => setActiveDetailStep(5))
+                  ) : null}
+                </div>
+              </>
             )}
-          </span>
-          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+          </div>
+        </div>
+      </section>
+    );
+  }
+
+  // Sub-step 2: Unified Worked Answer + Own Marking Scheme Upload Screen
+  const canGrade = queuedPages.length > 0;
+  const showMsUploader = !hasReadyMs || useOwnMs;
+  const needsMsExtraction = showMsUploader && msQueuedPages.length > 0 && !msVerifiedForPages;
+  const msSummaryText =
+    msQueuedPages.length === 1
+      ? msQueuedPages[0].name
+      : `${msQueuedPages.length} MS pages attached (${msQueuedPages[0]?.name || 'marking scheme'})`;
+
+  return (
+    <section className="view-section active grade-flow-view" id="view-grade-flow">
+      <div className="upload-flow-shell">
+        <div className="flow-top-bar">
+          <button
+            type="button"
+            className="flow-back-btn"
+            onClick={() => {
+              setActiveDetailStep(isCustomMode ? 'custom-paper' : 5);
+              setSubStep('details');
+            }}
+          >
+            &larr; Back
+          </button>
+          <div className="flow-header-text">
+            <div className="flow-eyebrow">NEW PAPER</div>
+            <h1 className="flow-title">Upload your paper</h1>
+            <p className="flow-subtitle">
+              {showMsUploader
+                ? 'Upload your worked paper and marking scheme freely, then confirm.'
+                : 'Check the details, then add your completed paper.'}
+            </p>
+          </div>
+        </div>
+
+        <div className="upload-card-shell">
+          <div className="paper-summary-bar">
+            <div>
+              <div className="paper-summary-eyebrow">PAPER DETAILS</div>
+              <div className="paper-summary-line">{summaryParts.join(' · ')}</div>
+            </div>
             <button
               type="button"
-              className="secondary-btn qbtn"
-              onClick={() => onOpenMsModal('library', null)}
+              className="step-change-btn"
+              onClick={() => {
+                setActiveDetailStep(isCustomMode ? 'custom-folder' : 3);
+                setSubStep('details');
+              }}
             >
-              Browse / Verify Schemes ({markingSchemesCount || 0})
-            </button>
-            <button
-              type="button"
-              className="secondary-btn qbtn"
-              onClick={() => msInputRef.current?.click()}
-            >
-              Upload my own marking scheme
+              Change
             </button>
           </div>
+
+          {role === 'teacher' && (
+            <div className="teacher-student-box visible" style={{ marginBottom: 4 }}>
+              <label
+                htmlFor="teacherStudentNameInput"
+                style={{
+                  display: 'block',
+                  fontSize: '0.78rem',
+                  fontWeight: 800,
+                  textTransform: 'uppercase',
+                  letterSpacing: '0.04em',
+                  color: 'var(--accent)',
+                  marginBottom: 6
+                }}
+              >
+                Student Name (Required for Teacher Grading)
+              </label>
+              <input
+                type="text"
+                id="teacherStudentNameInput"
+                className="form-control"
+                style={{ maxWidth: 340, background: 'var(--bg-surface)' }}
+                placeholder="Enter student name..."
+                value={teacherStudentName}
+                onChange={(e) => onChangeTeacherStudentName(e.target.value)}
+              />
+            </div>
+          )}
+
+          {/* Section A: Worked Answer Paper */}
+          <div className="upload-section-label">
+            <span>Worked answer script</span>
+            {queuedPages.length > 0 && (
+              <span className="upload-section-count">{queuedPages.length} page(s)</span>
+            )}
+          </div>
+
           <input
-            ref={msInputRef}
+            ref={answerFileInputRef}
             type="file"
-            accept=".pdf,image/png,image/jpeg,image/webp"
+            accept=".pdf,image/png,image/jpeg"
+            multiple
             style={{ display: 'none' }}
             onChange={(e) => {
-              const f = e.target.files?.[0];
-              if (f) onOpenMsModal('upload', f);
+              const files = Array.from(e.target.files || []);
+              if (files.length) onAddFiles(files);
               e.target.value = '';
             }}
           />
-        </div>
 
-        <div style={{ marginTop: 20, display: 'flex', justifyContent: 'flex-end' }}>
-          <button type="button" className="primary-btn" onClick={onStartScan}>
-            <svg
-              width="19"
-              height="19"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="2.4"
+          <div className="upload-tile-grid">
+            <button
+              type="button"
+              className={`upload-tile${queuedPages.some((p) => p.source === 'upload') ? ' has-file' : ''}`}
+              onClick={() => answerFileInputRef.current?.click()}
             >
-              <circle cx="11" cy="11" r="8" />
-              <line x1="21" y1="21" x2="16.65" y2="16.65" />
-            </svg>
-            Scan
-          </button>
+              <span className="upload-tile-icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round">
+                  <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+                  <polyline points="17 8 12 3 7 8" />
+                  <line x1="12" y1="3" x2="12" y2="15" />
+                </svg>
+              </span>
+              <span className="upload-tile-title">Upload PDF or image</span>
+              <span className="upload-tile-sub">Choose a file from your device</span>
+            </button>
+
+            <button
+              type="button"
+              className={`upload-tile${queuedPages.some((p) => p.source === 'webcam') ? ' has-file' : ''}`}
+              onClick={() => {
+                if (queuedPages.length >= MAX_EXAM_PAGES) {
+                  onShowToast(`Submission already has ${MAX_EXAM_PAGES} pages.`);
+                  return;
+                }
+                setAnswerScannerOpen(true);
+              }}
+            >
+              <span className="upload-tile-icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round">
+                  <path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z" />
+                  <circle cx="12" cy="13" r="4" />
+                </svg>
+              </span>
+              <span className="upload-tile-title">Scan using camera</span>
+              <span className="upload-tile-sub">Take a photo of your paper</span>
+            </button>
+          </div>
+
+          {queuedPages.length > 0 && (
+            <div className="upload-pages-strip">
+              <div className="upload-pages-strip-head">
+                <span>
+                  Selected Pages ({queuedPages.length} / {MAX_EXAM_PAGES})
+                </span>
+                <button
+                  type="button"
+                  className="mini-icon-btn"
+                  style={{ color: 'var(--danger)' }}
+                  onClick={onClearQueuedPages}
+                >
+                  Clear all
+                </button>
+              </div>
+              <div className="upload-mini-grid">
+                {queuedPages.map((pg, idx) => (
+                  <div key={pg.id} className="upload-mini-card">
+                    <span className="page-order-badge">P{idx + 1}</span>
+                    <button
+                      type="button"
+                      className="page-thumb-minus"
+                      title="Remove page"
+                      aria-label={`Remove page ${idx + 1}`}
+                      onClick={() => onRemoveQueuedPage(pg.id)}
+                    >
+                      &minus;
+                    </button>
+                    <div className="upload-mini-thumb">
+                      {pg.isImage && pg.previewUrl ? (
+                        <img src={pg.previewUrl} alt={pg.name} />
+                      ) : (
+                        <span style={{ fontSize: '0.78rem', fontWeight: 700 }}>📄 PDF</span>
+                      )}
+                    </div>
+                    <div className="upload-mini-controls">
+                      <button
+                        type="button"
+                        disabled={idx === 0}
+                        onClick={() => onMoveQueuedPage(idx, -1)}
+                        aria-label="Move page left"
+                      >
+                        ←
+                      </button>
+                      <button
+                        type="button"
+                        disabled={idx === queuedPages.length - 1}
+                        onClick={() => onMoveQueuedPage(idx, 1)}
+                        aria-label="Move page right"
+                      >
+                        →
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {/* Section B: Marking Scheme (always shown directly when DB has no MS; optional toggle when DB has MS) */}
+          {hasReadyMs && (
+            <div className="own-ms-row">
+              <button
+                type="button"
+                role="checkbox"
+                aria-checked={useOwnMs}
+                className={`own-ms-toggle${useOwnMs ? ' checked' : ''}`}
+                onClick={() => setUseOwnMs((prev) => !prev)}
+              >
+                <span className="own-ms-circle" aria-hidden="true">
+                  {useOwnMs && (
+                    <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" strokeWidth="3">
+                      <polyline points="20 6 9 17 4 12" />
+                    </svg>
+                  )}
+                </span>
+                <span>Use my own marking scheme</span>
+              </button>
+
+              {!useOwnMs && matchedLibraryScheme && (
+                <button
+                  type="button"
+                  className="ms-matched-pill"
+                  onClick={() => onOpenMsModal('library', null)}
+                >
+                  ✓ MS ready: {matchedLibraryScheme.paper_code}
+                </button>
+              )}
+            </div>
+          )}
+
+          {showMsUploader && (
+            <>
+              <div className="upload-section-label">
+                <span>Marking scheme</span>
+                <button
+                  type="button"
+                  className="step-change-btn"
+                  style={{ fontSize: '0.78rem' }}
+                  onClick={() => onOpenMsModal('library', null)}
+                >
+                  Browse saved MS Library ({markingSchemes.length})
+                </button>
+              </div>
+
+              <input
+                ref={msFileInputRef}
+                type="file"
+                accept=".pdf,image/png,image/jpeg,image/webp"
+                multiple
+                style={{ display: 'none' }}
+                onChange={(e) => {
+                  const files = Array.from(e.target.files || []);
+                  if (files.length) onAddMsFiles(files);
+                  e.target.value = '';
+                }}
+              />
+
+              <div className="upload-tile-grid">
+                <button
+                  type="button"
+                  className={`upload-tile${msQueuedPages.some((p) => p.source === 'upload') ? ' has-file' : ''}`}
+                  onClick={() => msFileInputRef.current?.click()}
+                >
+                  <span className="upload-tile-icon" aria-hidden="true">
+                    <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round">
+                      <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+                      <polyline points="17 8 12 3 7 8" />
+                      <line x1="12" y1="3" x2="12" y2="15" />
+                    </svg>
+                  </span>
+                  <span className="upload-tile-title">Upload marking scheme</span>
+                  <span className="upload-tile-sub">PDF or image from your device</span>
+                </button>
+
+                <button
+                  type="button"
+                  className={`upload-tile${msQueuedPages.some((p) => p.source === 'webcam') ? ' has-file' : ''}`}
+                  onClick={() => {
+                    if (msQueuedPages.length >= MAX_EXAM_PAGES) {
+                      onShowToast(`Marking scheme limit is ${MAX_EXAM_PAGES} pages.`);
+                      return;
+                    }
+                    setMsScannerOpen(true);
+                  }}
+                >
+                  <span className="upload-tile-icon" aria-hidden="true">
+                    <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round">
+                      <path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z" />
+                      <circle cx="12" cy="13" r="4" />
+                    </svg>
+                  </span>
+                  <span className="upload-tile-title">Scan marking scheme</span>
+                  <span className="upload-tile-sub">Take a photo of the MS</span>
+                </button>
+              </div>
+
+              {msQueuedPages.length > 0 && (
+                <div className="upload-pages-strip">
+                  <div className="upload-pages-strip-head">
+                    <span>
+                      {msVerifiedForPages ? '✓ ' : ''}
+                      {msSummaryText}
+                    </span>
+                    <button
+                      type="button"
+                      className="mini-icon-btn"
+                      style={{ color: 'var(--danger)' }}
+                      onClick={onClearMsPages}
+                    >
+                      Clear MS
+                    </button>
+                  </div>
+                  <div className="upload-mini-grid">
+                    {msQueuedPages.map((pg, idx) => (
+                      <div key={pg.id} className="upload-mini-card">
+                        <span className="page-order-badge">P{idx + 1}</span>
+                        <button
+                          type="button"
+                          className="page-thumb-minus"
+                          title="Remove page"
+                          aria-label={`Remove MS page ${idx + 1}`}
+                          onClick={() => onRemoveMsPage(pg.id)}
+                        >
+                          &minus;
+                        </button>
+                        <div className="upload-mini-thumb">
+                          {pg.isImage && pg.previewUrl ? (
+                            <img src={pg.previewUrl} alt={pg.name} />
+                          ) : (
+                            <span style={{ fontSize: '0.78rem', fontWeight: 700 }}>📄 PDF</span>
+                          )}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {activeMarkingScheme && msVerifiedForPages && (
+                <div className="ms-attached-bar">
+                  <span>
+                    ✓ Verified MS ready: {activeMarkingScheme.paper_code} ({activeMarkingScheme.questions.length} Qs)
+                  </span>
+                  <button
+                    type="button"
+                    className="step-change-btn"
+                    onClick={() => onOpenMsModal('verify', null)}
+                  >
+                    Review MS
+                  </button>
+                </div>
+              )}
+            </>
+          )}
+
+          <div className="upload-action-row">
+            <button type="button" className="upload-cancel-btn" onClick={onBackToDashboard}>
+              Cancel
+            </button>
+
+            {needsMsExtraction ? (
+              <button
+                type="button"
+                className="upload-primary-btn"
+                disabled={isParsingMs}
+                onClick={() => onParseMsPages()}
+              >
+                {isParsingMs ? 'Extracting marking scheme...' : 'Extract & verify MS →'}
+              </button>
+            ) : (
+              <button
+                type="button"
+                className="upload-primary-btn"
+                disabled={!canGrade || isParsingMs}
+                onClick={() => onStartScan()}
+              >
+                Grade my paper &rarr;
+              </button>
+            )}
+          </div>
         </div>
       </div>
 
       <WebcamScannerModal
-        isOpen={scannerOpen}
+        isOpen={answerScannerOpen}
         existingCount={queuedPages.length}
-        onClose={() => setScannerOpen(false)}
+        onClose={() => setAnswerScannerOpen(false)}
         onAddPages={onAddWebcamPages}
+        onShowToast={onShowToast}
+      />
+
+      <WebcamScannerModal
+        isOpen={msScannerOpen}
+        existingCount={msQueuedPages.length}
+        onClose={() => setMsScannerOpen(false)}
+        onAddPages={onAddMsWebcamPages}
         onShowToast={onShowToast}
       />
     </section>

@@ -26,29 +26,51 @@ export async function POST(request) {
     }
 
     const formData = await request.formData();
-    const file = formData.get('file');
-    if (!file || typeof file.arrayBuffer !== 'function') {
+    const multiFiles = formData
+      .getAll('pages')
+      .filter((entry) => entry && typeof entry.arrayBuffer === 'function');
+    const singleFile = formData.get('file');
+    const files =
+      multiFiles.length > 0
+        ? multiFiles.slice(0, 30)
+        : singleFile && typeof singleFile.arrayBuffer === 'function'
+          ? [singleFile]
+          : [];
+
+    if (files.length === 0) {
       return NextResponse.json(
         { ok: false, error: 'Please upload a marking scheme PDF or image file.' },
         { status: 400 }
       );
     }
 
-    const mimeType = file.type || (file.name?.toLowerCase().endsWith('.pdf') ? 'application/pdf' : '');
-    if (!ALLOWED_MIME_TYPES.has(mimeType)) {
-      return NextResponse.json(
-        {
-          ok: false,
-          error: `Unsupported file type (${mimeType || 'unknown'}). Upload PDF, PNG, JPG, or WebP.`
-        },
-        { status: 400 }
-      );
-    }
+    const mediaParts = [];
+    for (const file of files) {
+      const mimeType =
+        file.type || (file.name?.toLowerCase().endsWith('.pdf') ? 'application/pdf' : '');
+      if (!ALLOWED_MIME_TYPES.has(mimeType)) {
+        return NextResponse.json(
+          {
+            ok: false,
+            error: `Unsupported file type (${mimeType || 'unknown'}). Upload PDF, PNG, JPG, or WebP.`
+          },
+          { status: 400 }
+        );
+      }
 
-    if (file.size > MAX_FILE_BYTES) {
-      return NextResponse.json(
-        { ok: false, error: 'File exceeds the 15 MB limit.' },
-        { status: 400 }
+      if (file.size > MAX_FILE_BYTES) {
+        return NextResponse.json(
+          { ok: false, error: `File "${file.name || 'upload'}" exceeds the 15 MB limit.` },
+          { status: 400 }
+        );
+      }
+
+      const arrayBuffer = await file.arrayBuffer();
+      const base64Data = Buffer.from(arrayBuffer).toString('base64');
+      mediaParts.push(
+        mimeType === 'application/pdf'
+          ? { type: 'document', data: base64Data, mime_type: 'application/pdf' }
+          : { type: 'image', data: base64Data, mime_type: mimeType }
       );
     }
 
@@ -61,14 +83,11 @@ export async function POST(request) {
       variant: String(formData.get('variant') || '').trim()
     };
 
-    const arrayBuffer = await file.arrayBuffer();
-    const base64Data = Buffer.from(arrayBuffer).toString('base64');
-
     const promptText = [
       'You are an expert CIE / Edexcel exam marking scheme parser.',
-      'Extract the complete structured marking scheme from the attached document/image.',
+      'Extract the complete structured marking scheme from the attached document/image(s).',
       'Rules:',
-      '1. Extract EVERY question and sub-question shown (keep order and exact question labels like 1, 2(a)(i), 3(b)).',
+      '1. Extract EVERY question and sub-question shown across all provided pages (keep order and exact question labels like 1, 2(a)(i), 3(b)).',
       '2. For each question, extract max_marks, concise descriptive title, syllabus topic/chapter, complete model_answer, atomic marking_points (code such as M1/A1/B1, description, marks), and examiner_notes.',
       '3. Ensure total_marks equals the sum of all question max_marks.',
       hints.exam_board || hints.paper_code || hints.subject
@@ -78,13 +97,8 @@ export async function POST(request) {
       .filter(Boolean)
       .join('\n');
 
-    const mediaPart =
-      mimeType === 'application/pdf'
-        ? { type: 'document', data: base64Data, mime_type: 'application/pdf' }
-        : { type: 'image', data: base64Data, mime_type: mimeType };
-
     const { interaction, model } = await createInteractionWithFallback({
-      input: [mediaPart, { type: 'text', text: promptText }],
+      input: [...mediaParts, { type: 'text', text: promptText }],
       response_format: {
         type: 'text',
         mime_type: 'application/json',
@@ -103,7 +117,8 @@ export async function POST(request) {
     return NextResponse.json({
       ok: true,
       model,
-      fileName: file.name,
+      fileName: files[0].name,
+      pageCount: files.length,
       scheme
     });
   } catch (err) {

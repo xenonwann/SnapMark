@@ -56,9 +56,9 @@ export default function Topbar({
               type="button"
               className="topbar-signin-btn"
               onClick={onOpenAuth}
-              title="Sign in or create account"
+              title="Sign up or sign in"
             >
-              Sign in
+              Sign up
             </button>
           )}
           <button
@@ -174,7 +174,7 @@ export default function Topbar({
                 onOpenAuth();
               }}
             >
-              <span>🔐</span> Sign in / Register
+              <span>🔐</span> Sign up / Sign in
             </button>
           )}
         </div>

@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
+import { exportMarkedScriptPdf, exportQuestionReportPdf } from '@/lib/pdfExport';
 import { isPdfPage, renderPdfUrlPage } from '@/lib/pdfRenderer';
 import { summarizeQuestions } from '@/lib/regression';
 
@@ -9,14 +10,21 @@ export default function ResultsView({
   isScanning,
   scanProgress,
   onResolveQuestion,
-  onNavigate
+  onNavigate,
+  onBack,
+  onOpenGrader
 }) {
   const [curPage, setCurPage] = useState(0);
   const [selectedQId, setSelectedQId] = useState(null);
   const [flagMode, setFlagMode] = useState(false);
+  const [incorrectMode, setIncorrectMode] = useState(false);
   const [zoom, setZoom] = useState(1);
   const [fontScale, setFontScale] = useState(1);
+  const [splitPct, setSplitPct] = useState(52);
+  const [isResizingSplit, setIsResizingSplit] = useState(false);
   const [fullscreen, setFullscreen] = useState(false);
+  const [downloadMenuOpen, setDownloadMenuOpen] = useState(false);
+  const [exportingType, setExportingType] = useState('');
   const [pdfRenderState, setPdfRenderState] = useState({
     url: null,
     loading: false,
@@ -26,11 +34,72 @@ export default function ResultsView({
   const [pageDims, setPageDims] = useState({ w: 600, h: 800 });
   const [imgFailed, setImgFailed] = useState(false);
 
+  const resultsLayoutRef = useRef(null);
+  const splitCleanupRef = useRef(null);
   const paperViewRef = useRef(null);
   const paperStageRef = useRef(null);
   const paperImgRef = useRef(null);
   const cardRefs = useRef({});
   const touchRef = useRef({ sx: null, d0: null, z0: 1 });
+
+  useEffect(() => {
+    try {
+      const saved = window.localStorage.getItem('snapmark_results_split_v1');
+      if (saved) {
+        const parsed = Number(saved);
+        if (Number.isFinite(parsed)) {
+          setSplitPct(Math.min(72, Math.max(30, parsed)));
+        }
+      }
+    } catch {
+      // Ignore storage errors.
+    }
+    return () => {
+      splitCleanupRef.current?.();
+    };
+  }, []);
+
+  const handleStartSplitResize = (e) => {
+    if (e.button !== 0 || !resultsLayoutRef.current) return;
+    e.preventDefault();
+    setIsResizingSplit(true);
+    document.body.style.cursor = 'col-resize';
+    document.body.style.userSelect = 'none';
+
+    let latestPct = splitPct;
+    const onMove = (ev) => {
+      const layoutEl = resultsLayoutRef.current;
+      if (!layoutEl) return;
+      const rect = layoutEl.getBoundingClientRect();
+      if (rect.width <= 0) return;
+      const pct = ((ev.clientX - rect.left) / rect.width) * 100;
+      latestPct = Math.min(72, Math.max(30, Number(pct.toFixed(1))));
+      setSplitPct(latestPct);
+    };
+
+    const cleanup = () => {
+      window.removeEventListener('mousemove', onMove);
+      window.removeEventListener('mouseup', onUp);
+      document.body.style.cursor = '';
+      document.body.style.userSelect = '';
+      setIsResizingSplit(false);
+      splitCleanupRef.current = null;
+    };
+
+    const onUp = () => {
+      try {
+        window.localStorage.setItem('snapmark_results_split_v1', String(latestPct));
+      } catch {
+        // Ignore storage errors.
+      }
+      cleanup();
+    };
+
+    splitCleanupRef.current?.();
+    splitCleanupRef.current = cleanup;
+    window.addEventListener('mousemove', onMove);
+    window.addEventListener('mouseup', onUp);
+  };
 
   const questions = activeResult?.questions || [];
   const pages = activeResult?.pages || [];
@@ -67,6 +136,7 @@ export default function ResultsView({
     setCurPage(0);
     setSelectedQId(null);
     setFlagMode(false);
+    setIncorrectMode(false);
     setZoom(1);
     setPageDims({ w: 600, h: 800 });
   }, [resetKey]);
@@ -128,11 +198,28 @@ export default function ResultsView({
 
   const summary = summarizeQuestions(questions);
   const flaggedQuestions = questions.filter((q) => q.needs_review);
+  const incorrectQuestions = questions.filter((q) => !q.needs_review && q.aw < q.av);
   const regularQuestions = questions.filter((q) => !q.needs_review);
   const activeFlagMode = flagMode && flaggedQuestions.length > 0;
-  const navList = activeFlagMode ? flaggedQuestions : questions;
+  const activeIncorrectMode = incorrectMode && incorrectQuestions.length > 0;
+  const navList =
+    activeFlagMode && activeIncorrectMode
+      ? questions.filter((q) => q.needs_review || q.aw < q.av)
+      : activeFlagMode
+        ? flaggedQuestions
+        : activeIncorrectMode
+          ? incorrectQuestions
+          : questions;
+  const navPrefix =
+    activeFlagMode && activeIncorrectMode
+      ? 'Flagged & Incorrect'
+      : activeFlagMode
+        ? 'Flagged'
+        : activeIncorrectMode
+          ? 'Incorrect'
+          : 'Question';
   const navIndex = navList.findIndex((q) => q.id === selectedQId);
-  const counterLabel = `${activeFlagMode ? 'Flagged' : 'Question'} ${
+  const counterLabel = `${navPrefix} ${
     navIndex < 0 ? '-' : navIndex + 1
   } / ${navList.length}`;
 
@@ -381,10 +468,26 @@ export default function ResultsView({
               );
             }
 
-            const tickStartX = Math.max(x + padX, x + w - 42 * u);
-            const tickStartY = y + Math.min(h * 0.45, 22 * u);
-            const crossStartX = Math.max(x + padX, x + w - 34 * u);
-            const crossStartY = y + Math.min(h * 0.35, 10 * u);
+            const markStr = isCont ? `↳ ${q.aw}/${q.av} (cont.)` : `${q.aw}/${q.av}`;
+            const activeMarkFontSize = isCont ? tagFontSize : markFontSize;
+            const estMarkW = markStr.length * 0.62 * activeMarkFontSize;
+            const compactRow = h < 96 * u;
+            const markRightX = x + w - padX;
+            const markBaselineY = y + h - padY;
+
+            const iconSpan = q.aw === q.av ? 29 * u : 19 * u;
+            const tickStartX = compactRow
+              ? Math.max(x + padX, markRightX - estMarkW - 14 * u - 29 * u)
+              : Math.max(x + padX, x + w - padX - 32 * u);
+            const tickStartY = compactRow
+              ? Math.max(y + padY + 8 * u, markBaselineY - activeMarkFontSize * 0.45)
+              : y + Math.min(h * 0.34, 20 * u);
+            const crossStartX = compactRow
+              ? Math.max(x + padX, markRightX - estMarkW - 14 * u - iconSpan)
+              : Math.max(x + padX, x + w - padX - 24 * u);
+            const crossStartY = compactRow
+              ? Math.max(y + padY, markBaselineY - activeMarkFontSize * 0.72)
+              : y + Math.min(h * 0.28, 10 * u);
 
             return (
               <g key={key}>
@@ -403,17 +506,17 @@ export default function ResultsView({
                   </text>
                 )}
                 <text
-                  x={x + w - padX}
-                  y={y + h - padY}
+                  x={markRightX}
+                  y={markBaselineY}
                   textAnchor="end"
                   fill={ink}
                   stroke="rgba(255,255,255,0.94)"
                   strokeWidth={haloStrokeW}
                   paintOrder="stroke"
-                  fontSize={isCont ? tagFontSize : markFontSize}
+                  fontSize={activeMarkFontSize}
                   fontWeight="800"
                 >
-                  {isCont ? `↳ ${q.aw}/${q.av} (cont.)` : `${q.aw}/${q.av}`}
+                  {markStr}
                 </text>
                 {!isCont && q.aw === q.av ? (
                   <>
@@ -479,6 +582,7 @@ export default function ResultsView({
   const renderQuestionCard = (q) => {
     const fl = Boolean(q.needs_review);
     const ok = q.aw === q.av;
+    const hasMistake = !fl && q.aw < q.av;
     const spanPages = Array.from(
       new Set([q.page || 0, ...(q.extraBoxes || []).map((eb) => eb.page || 0)])
     )
@@ -491,7 +595,7 @@ export default function ResultsView({
         ref={(el) => {
           cardRefs.current[q.id] = el;
         }}
-        className={`rq-card${fl ? ' flagged' : ''}${q.id === selectedQId ? ' sel' : ''}`}
+        className={`rq-card${fl ? ' flagged' : ''}${hasMistake ? ' mistake' : ''}${q.id === selectedQId ? ' sel' : ''}`}
         onClick={() => selectQuestion(q.id, 'report')}
       >
         <div className="rq-t">
@@ -606,7 +710,11 @@ export default function ResultsView({
         </div>
       )}
 
-      <div className="results-layout">
+      <div
+        ref={resultsLayoutRef}
+        className={`results-layout${isResizingSplit ? ' resizing' : ''}`}
+        style={{ '--results-left': `${splitPct}%` }}
+      >
         <div className="marked-pdf-panel">
           <div className="pdf-paper-header">
             <span>{headerLabel}</span>
@@ -758,17 +866,50 @@ export default function ResultsView({
                   onClick={() => {
                     const next = !flagMode;
                     setFlagMode(next);
+                    const combined =
+                      next && activeIncorrectMode
+                        ? questions.filter((q) => q.needs_review || q.aw < q.av)
+                        : next
+                          ? flaggedQuestions
+                          : activeIncorrectMode
+                            ? incorrectQuestions
+                            : questions;
                     if (
-                      next &&
-                      flaggedQuestions.length &&
-                      !flaggedQuestions.some((q) => q.id === selectedQId)
+                      combined.length &&
+                      !combined.some((q) => q.id === selectedQId)
                     ) {
-                      selectQuestion(flaggedQuestions[0].id, 'nav');
+                      selectQuestion(combined[0].id, 'nav');
                     }
                   }}
                 >
                   <span className="flag-dot" />
                   Flagged
+                </button>
+                <button
+                  type="button"
+                  className={`flag-toggle incorrect-toggle${activeIncorrectMode ? ' on' : ''}`}
+                  disabled={incorrectQuestions.length === 0}
+                  onClick={() => {
+                    const next = !incorrectMode;
+                    setIncorrectMode(next);
+                    const combined =
+                      activeFlagMode && next
+                        ? questions.filter((q) => q.needs_review || q.aw < q.av)
+                        : activeFlagMode
+                          ? flaggedQuestions
+                          : next
+                            ? incorrectQuestions
+                            : questions;
+                    if (
+                      combined.length &&
+                      !combined.some((q) => q.id === selectedQId)
+                    ) {
+                      selectQuestion(combined[0].id, 'nav');
+                    }
+                  }}
+                >
+                  <span className="flag-dot" />
+                  Incorrect
                 </button>
                 <span className="q-counter">{counterLabel}</span>
               </div>
@@ -776,27 +917,37 @@ export default function ResultsView({
           )}
         </div>
 
-        <div className="results-summary-panel">
+        <div
+          className={`results-resizer${isResizingSplit ? ' dragging' : ''}`}
+          role="separator"
+          aria-orientation="vertical"
+          aria-label="Resize scan and report panels"
+          title="Drag to resize panels (double-click to reset)"
+          onMouseDown={handleStartSplitResize}
+          onDoubleClick={() => {
+            setSplitPct(52);
+            try {
+              window.localStorage.setItem('snapmark_results_split_v1', '52');
+            } catch {
+              // Ignore storage errors.
+            }
+          }}
+        />
+
+        <div className="results-summary-panel" style={{ '--rs': fontScale }}>
           <div className="rs-top">
-            <div style={{ fontWeight: 800, fontSize: '1.05rem' }} id="resultPaperTitle">
+            <div className="rs-paper-title" id="resultPaperTitle">
               {titleLabel}
             </div>
 
             <div className="score-banner">
               <div>
-                <div
-                  style={{
-                    fontSize: '0.78rem',
-                    fontWeight: 700,
-                    color: 'var(--text-secondary)',
-                    textTransform: 'uppercase'
-                  }}
-                >
+                <div className="rs-eyebrow-label">
                   Marks
                 </div>
                 <div className="score-big">
                   {summary.awarded}/{summary.available}{' '}
-                  <span style={{ fontSize: '1.05rem' }}>[{summary.percent}%]</span>
+                  <span className="score-pct">[{summary.percent}%]</span>
                 </div>
                 <span className={`status-chip ${summary.flaggedCount ? 'prov' : 'final'}`}>
                   {summary.flaggedCount
@@ -805,15 +956,7 @@ export default function ResultsView({
                 </span>
               </div>
               <div style={{ textAlign: 'right' }}>
-                <div
-                  style={{
-                    fontSize: '0.78rem',
-                    fontWeight: 700,
-                    color: 'var(--text-secondary)',
-                    textTransform: 'uppercase',
-                    marginBottom: 4
-                  }}
-                >
+                <div className="rs-eyebrow-label" style={{ marginBottom: 4 }}>
                   Grade
                 </div>
                 <div className="grade-box">{summary.grade}</div>
@@ -872,7 +1015,7 @@ export default function ResultsView({
             </div>
           </div>
 
-          <div className="report-scroll" style={{ '--rs': fontScale }}>
+          <div className="report-scroll">
             <div>
               {regularQuestions.map(renderQuestionCard)}
               {flaggedQuestions.length > 0 && (
@@ -889,13 +1032,66 @@ export default function ResultsView({
       </div>
 
       <div className="results-actions">
-        <button type="button" className="secondary-btn" onClick={() => onNavigate('folders')}>
-          View in Folder
+        <div className="download-menu-wrap">
+          <button
+            type="button"
+            className="secondary-btn"
+            disabled={Boolean(exportingType) || isScanning}
+            onClick={() => setDownloadMenuOpen((prev) => !prev)}
+          >
+            {exportingType ? 'Generating PDF...' : 'Download ▾'}
+          </button>
+          {downloadMenuOpen && (
+            <div className="download-dropdown">
+              <button
+                type="button"
+                className="download-option-btn"
+                onClick={async () => {
+                  setDownloadMenuOpen(false);
+                  setExportingType('marked');
+                  try {
+                    await exportMarkedScriptPdf({
+                      pages,
+                      questions,
+                      totalPages,
+                      headerLabel
+                    });
+                  } finally {
+                    setExportingType('');
+                  }
+                }}
+              >
+                Marked Script (PDF)
+              </button>
+              <button
+                type="button"
+                className="download-option-btn"
+                onClick={async () => {
+                  setDownloadMenuOpen(false);
+                  setExportingType('report');
+                  try {
+                    await exportQuestionReportPdf({ activeResult, summary });
+                  } finally {
+                    setExportingType('');
+                  }
+                }}
+              >
+                Question Report (PDF)
+              </button>
+            </div>
+          )}
+        </div>
+        <button
+          type="button"
+          className="secondary-btn"
+          onClick={() => (onBack ? onBack() : onNavigate('folders'))}
+        >
+          Back
         </button>
         <button type="button" className="secondary-btn" onClick={() => onNavigate('home')}>
-          🏠 Return Home
+          Return to Dashboard
         </button>
-        <button type="button" className="primary-btn" onClick={() => onNavigate('grader')}>
+        <button type="button" className="primary-btn" onClick={onOpenGrader}>
           + Next Scan
         </button>
       </div>

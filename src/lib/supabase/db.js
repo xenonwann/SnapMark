@@ -90,3 +90,65 @@ export async function createVariantFolderDb(supabase, userId, subjectFolderId, n
   if (error) throw error;
   return { id: data.id, name: data.name };
 }
+
+export async function deleteSubjectFolderDb(supabase, userId, subjectFolderId) {
+  const { error: subErr } = await supabase
+    .from('submissions')
+    .delete()
+    .eq('user_id', userId)
+    .eq('subject_folder_id', subjectFolderId);
+
+  if (subErr) throw subErr;
+
+  const { error: folderErr } = await supabase
+    .from('subject_folders')
+    .delete()
+    .eq('user_id', userId)
+    .eq('id', subjectFolderId);
+
+  if (folderErr) throw folderErr;
+}
+
+export async function deleteVariantFolderDb(supabase, userId, paperFolderId) {
+  const { error: subErr } = await supabase
+    .from('submissions')
+    .delete()
+    .eq('user_id', userId)
+    .eq('paper_folder_id', paperFolderId);
+
+  if (subErr) throw subErr;
+
+  const { error: varErr } = await supabase
+    .from('paper_folders')
+    .delete()
+    .eq('user_id', userId)
+    .eq('id', paperFolderId);
+
+  if (varErr) throw varErr;
+}
+
+export async function renameSubjectFolderDb(supabase, userId, subjectFolderId, name) {
+  const { data, error } = await supabase
+    .from('subject_folders')
+    .update({ name })
+    .eq('user_id', userId)
+    .eq('id', subjectFolderId)
+    .select('id, name')
+    .single();
+
+  if (error) throw error;
+  return data;
+}
+
+export async function renameVariantFolderDb(supabase, userId, paperFolderId, name) {
+  const { data, error } = await supabase
+    .from('paper_folders')
+    .update({ name })
+    .eq('user_id', userId)
+    .eq('id', paperFolderId)
+    .select('id, name')
+    .single();
+
+  if (error) throw error;
+  return data;
+}

@@ -1,7 +1,13 @@
 'use client';
 
 import { useState } from 'react';
-import { getRealComponentProgress, getRealSubjectVariants } from '@/lib/progress';
+import { getPapersFor } from '@/lib/examCatalog';
+import { computeSubjectCombinedOverview } from '@/lib/gradeBoundaries';
+import {
+  getRealComponentProgress,
+  getRealSubjectVariants,
+  isRawPaperCode
+} from '@/lib/progress';
 import { computeLinearRegression } from '@/lib/regression';
 
 function RegressionChart({ points, slope, intercept }) {
@@ -126,7 +132,11 @@ function RegressionChart({ points, slope, intercept }) {
 
 export default function ProgressView({
   role,
+  syllabus,
+  qualification,
+  markingSchemes = [],
   subjectsData,
+  pinnedSubjects = [],
   selectedSubject,
   selectedComp,
   history,
@@ -134,7 +144,8 @@ export default function ProgressView({
   onSelectSubject,
   onSelectComp,
   onOpenHistoryItem,
-  onNavigateToGrader
+  onNavigateToGrader,
+  onTriggerAnalyze
 }) {
   const [selectedStudentId, setSelectedStudentId] = useState(classStudents[0]?.id || '');
   const [sortMode, setSortMode] = useState('alpha');
@@ -144,22 +155,17 @@ export default function ProgressView({
     if (!classStudents || classStudents.length === 0) {
       return (
         <section className="view-section active" id="view-progress">
-          <div className="progress-header">
-            <div>
-              <h1>Class &amp; Student Progress</h1>
-              <p style={{ color: 'var(--text-secondary)', fontSize: '0.92rem' }}>
-                Scan student papers in Teacher mode to track per-student progression and chapter mastery.
-              </p>
-            </div>
-            <button type="button" className="primary-btn" onClick={onNavigateToGrader}>
-              + Scan Student Paper
-            </button>
+          <div className="progress-page-title-block">
+            <h1>Class &amp; Student Progress</h1>
+            <p>
+              Scan student papers in Teacher mode to track per-student progression and chapter mastery.
+            </p>
           </div>
           <div className="card">
             <div className="empty-state-box">
               <p>No graded student papers yet. Once you scan papers, student progress cards will appear here.</p>
               <button type="button" className="primary-btn" onClick={onNavigateToGrader}>
-                + Scan First Student Paper
+                + Grade a paper
               </button>
             </div>
           </div>
@@ -186,12 +192,11 @@ export default function ProgressView({
 
     return (
       <section className="view-section active" id="view-progress">
-        <div className="progress-header">
+        <div className="progress-page-title-block" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 12 }}>
           <div>
             <h1>Class &amp; Student Progress</h1>
-            <p style={{ color: 'var(--text-secondary)', fontSize: '0.92rem' }}>
-              Select any student to inspect subject-by-subject progress, regression trends, and
-              chapter mastery
+            <p>
+              Select any student to inspect subject-by-subject progress, regression trends, and chapter mastery
             </p>
           </div>
           <button type="button" className="primary-btn" onClick={onNavigateToGrader}>
@@ -324,30 +329,30 @@ export default function ProgressView({
     );
   }
 
-  const subjectKeys = Object.keys(subjectsData || {});
+  const subjectKeys = Array.from(
+    new Set([...Object.keys(subjectsData || {}), ...(pinnedSubjects || [])])
+  );
+
   if (subjectKeys.length === 0) {
     return (
       <section className="view-section active" id="view-progress">
-        <div className="progress-header">
-          <div>
-            <h1>Subject Progress</h1>
-            <p style={{ color: 'var(--text-secondary)', fontSize: '0.92rem' }}>
-              Past paper score progression with linear regression &amp; chapter mastery
-            </p>
-          </div>
-          <button type="button" className="primary-btn" onClick={onNavigateToGrader}>
-            + Scan Paper
-          </button>
+        <div className="progress-page-title-block">
+          <h1>Subject Progress</h1>
+          <p>Past paper score progression, linear regression, &amp; combined grade boundaries</p>
         </div>
         <div className="card">
           <div className="empty-state-box">
             <p>
-              No graded past papers yet. Scan your first paper to build your live progression graph
-              and chapter mastery breakdown.
+              No graded past papers yet. Grade a paper or click Analyze to inspect a subject or paper.
             </p>
-            <button type="button" className="primary-btn" onClick={onNavigateToGrader}>
-              + Scan Your First Paper
-            </button>
+            <div style={{ display: 'flex', justifyContent: 'center', gap: 10, flexWrap: 'wrap' }}>
+              <button type="button" className="secondary-btn" onClick={onTriggerAnalyze}>
+                + Analyze Subject / Paper
+              </button>
+              <button type="button" className="primary-btn" onClick={onNavigateToGrader}>
+                + Grade Your First Paper
+              </button>
+            </div>
           </div>
         </div>
       </section>
@@ -355,51 +360,123 @@ export default function ProgressView({
   }
 
   const activeSubject = subjectKeys.includes(selectedSubject) ? selectedSubject : subjectKeys[0];
-  const comps = getRealSubjectVariants(subjectsData, activeSubject);
-  const activeComp = comps.includes(selectedComp) ? selectedComp : comps[0];
-  const compData = getRealComponentProgress(subjectsData, activeSubject, activeComp);
+  const recordedVars = getRealSubjectVariants(subjectsData, activeSubject).filter(
+    (v) => v !== 'All' && !isRawPaperCode(v)
+  );
+  const catalogPapers = getPapersFor(syllabus, qualification, activeSubject);
+  const comps = ['Overall', ...Array.from(new Set([...catalogPapers, ...recordedVars]))];
+
+  const normalizedComp =
+    !selectedComp || selectedComp === 'All' ? 'Overall' : selectedComp;
+  const activeComp = comps.includes(normalizedComp) ? normalizedComp : 'Overall';
+
+  const compData = getRealComponentProgress(
+    subjectsData,
+    activeSubject,
+    activeComp === 'Overall' ? 'All' : activeComp
+  );
   const reg = computeLinearRegression(compData.scores);
   const sign = reg.slope >= 0 ? '+' : '';
   const subjectHistory = history.filter((item) => item.subject === activeSubject);
 
+  const combinedOverview =
+    activeComp === 'Overall'
+      ? computeSubjectCombinedOverview({
+          subject: activeSubject,
+          syllabus,
+          qualification,
+          history,
+          markingSchemes
+        })
+      : null;
+
   return (
     <section className="view-section active" id="view-progress">
-      <div className="progress-header">
-        <div>
-          <h1>
-            {activeSubject} › {activeComp} — Progress
-          </h1>
-          <p style={{ color: 'var(--text-secondary)', fontSize: '0.92rem' }}>
-            Past paper score progression with linear regression &amp; chapter mastery
-          </p>
+      {/* Top-right floating sticky switcher box */}
+      <div className="progress-sticky-box" role="region" aria-label="Analytics switcher">
+        <div className="progress-sticky-row">
+          {subjectKeys.map((subj) => (
+            <button
+              type="button"
+              key={subj}
+              className={`pill-tab${subj === activeSubject ? ' active' : ''}`}
+              onClick={() => onSelectSubject(subj)}
+            >
+              {subj}
+            </button>
+          ))}
+          <button
+            type="button"
+            className="pill-tab analyze-add-pill"
+            title="Analyze another subject or paper"
+            onClick={onTriggerAnalyze}
+          >
+            +
+          </button>
         </div>
-        <div className="progress-nav-stack">
-          <div className="subject-pills">
-            {subjectKeys.map((subj) => (
-              <button
-                type="button"
-                key={subj}
-                className={`pill-tab${subj === activeSubject ? ' active' : ''}`}
-                onClick={() => onSelectSubject(subj)}
-              >
-                {subj}
-              </button>
-            ))}
-          </div>
-          <div className="subject-pills">
-            {comps.map((comp) => (
-              <button
-                type="button"
-                key={comp}
-                className={`pill-tab${comp === activeComp ? ' active' : ''}`}
-                onClick={() => onSelectComp(activeSubject, comp)}
-              >
-                {comp}
-              </button>
-            ))}
-          </div>
+        <div className="progress-sticky-row">
+          {comps.map((comp) => (
+            <button
+              type="button"
+              key={comp}
+              className={`pill-tab${comp === activeComp ? ' active' : ''}`}
+              onClick={() => onSelectComp(activeSubject, comp)}
+            >
+              {comp}
+            </button>
+          ))}
         </div>
       </div>
+
+      {/* Scrollable Page Subject Title (scrolls naturally with content below) */}
+      <div className="progress-page-title-block">
+        <h1>
+          {activeSubject} › {activeComp}
+        </h1>
+        <p>
+          {syllabus} · {qualification} — Past paper score progression, linear regression &amp; chapter mastery
+        </p>
+      </div>
+
+      {combinedOverview && (
+        <div className="card combined-boundary-card" style={{ marginBottom: 18 }}>
+          <div className="card-title" style={{ flexWrap: 'wrap' }}>
+            <span>
+              Combined Subject Overview ({combinedOverview.config.structureLabel})
+            </span>
+            <span className="marks-badge">
+              {combinedOverview.attemptedCount > 0
+                ? `${combinedOverview.scaledCombined} / ${combinedOverview.combinedMax} • Projected Grade ${combinedOverview.projectedGrade}`
+                : `Combined Max: ${combinedOverview.combinedMax} marks`}
+            </span>
+          </div>
+
+          {combinedOverview.config.levelType === 'a_level' && (
+            <div className="combined-subtotals-row">
+              <div className="combined-subtotal-chip">
+                <span>AS Level ({combinedOverview.config.asComponents.join(' + ')})</span>
+                <strong>
+                  {combinedOverview.asSubtotal.awarded} / {combinedOverview.asSubtotal.max}
+                </strong>
+              </div>
+              <div className="combined-subtotal-chip">
+                <span>A2 Level ({combinedOverview.config.a2Components.join(' + ')})</span>
+                <strong>
+                  {combinedOverview.a2Subtotal.awarded} / {combinedOverview.a2Subtotal.max}
+                </strong>
+              </div>
+            </div>
+          )}
+
+          <div className="boundary-pills-row">
+            {Object.entries(combinedOverview.config.boundaries || {}).map(([grade, threshold]) => (
+              <span key={grade} className="boundary-pill">
+                <strong>{grade}</strong> &ge; {threshold}
+              </span>
+            ))}
+          </div>
+        </div>
+      )}
 
       <div className="progress-overview-grid">
         <div className="kpi-grid">
@@ -500,7 +577,12 @@ export default function ProgressView({
                   <div className="history-sub-line">
                     {item.subject} • Grade {item.grade}
                   </div>
-                  <div className="history-date">📅 Completed: {item.completedDate}</div>
+                  <div className="history-date">
+                    📅 Completed:{' '}
+                    {item.completedTime
+                      ? `${item.completedDate} · ${item.completedTime}`
+                      : item.completedDate}
+                  </div>
                 </div>
                 <div className="history-stats">
                   <span className="marks-badge">marks: {item.marks}</span>

@@ -62,7 +62,7 @@ export default function ProfileView({
             >
               <span>
                 {supabaseConfigured
-                  ? 'Sign in to sync your profile and folders to Supabase.'
+                  ? 'Sign up to sync your profile and folders to Supabase.'
                   : 'Running in local Demo Mode until Supabase keys are added.'}
               </span>
               <button
@@ -70,7 +70,7 @@ export default function ProfileView({
                 className="secondary-btn qbtn"
                 onClick={onOpenAuth}
               >
-                Sign in
+                Sign up
               </button>
             </div>
           )}
@@ -153,14 +153,14 @@ export default function ProfileView({
 
           <div className="card" ref={switchCardRef}>
             <div className="card-title">
-              <span>Switch Account</span>
+              <span>Account Role (For demo purposes)</span>
             </div>
 
             <div className={`account-switch-card${role === 'student' ? ' active-acc' : ''}`}>
               <div>
-                <div style={{ fontWeight: 800, fontSize: '0.95rem' }}>{studentName}</div>
+                <div style={{ fontWeight: 800, fontSize: '0.95rem' }}>Student</div>
                 <div style={{ fontSize: '0.8rem', color: 'var(--text-secondary)' }}>
-                  Student Account • {board}
+                  {studentName} • {board}
                 </div>
               </div>
               <button
@@ -169,15 +169,15 @@ export default function ProfileView({
                 style={{ padding: '7px 14px', fontSize: '0.82rem' }}
                 onClick={() => onSwitchRole('student')}
               >
-                {role === 'student' ? 'Active' : 'Switch'}
+                {role === 'student' ? 'Active' : 'Select'}
               </button>
             </div>
 
             <div className={`account-switch-card${role === 'teacher' ? ' active-acc' : ''}`}>
               <div>
-                <div style={{ fontWeight: 800, fontSize: '0.95rem' }}>Reed Richards</div>
+                <div style={{ fontWeight: 800, fontSize: '0.95rem' }}>Teacher</div>
                 <div style={{ fontSize: '0.8rem', color: 'var(--text-secondary)' }}>
-                  Teacher Account • Class &amp; Student Progress
+                  {studentName} • Class &amp; Student Progress
                 </div>
               </div>
               <button
@@ -186,7 +186,7 @@ export default function ProfileView({
                 style={{ padding: '7px 14px', fontSize: '0.82rem' }}
                 onClick={() => onSwitchRole('teacher')}
               >
-                {role === 'teacher' ? 'Active' : 'Switch'}
+                {role === 'teacher' ? 'Active' : 'Select'}
               </button>
             </div>
           </div>

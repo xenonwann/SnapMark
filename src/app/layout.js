@@ -8,7 +8,15 @@ export const metadata = {
 export default function RootLayout({ children }) {
   return (
     <html lang="en">
-      <body>{children}</body>
+      <body suppressHydrationWarning>
+        <script
+          dangerouslySetInnerHTML={{
+            __html:
+              "try{if(localStorage.getItem('snapmark_theme_v1')==='dark'){document.body.classList.add('dark');}}catch(e){}"
+          }}
+        />
+        {children}
+      </body>
     </html>
   );
 }

@@ -10,9 +10,23 @@ import {
 } from '@/lib/progress';
 import { summarizeQuestions } from '@/lib/regression';
 import {
+  DEFAULT_QUALIFICATION,
+  DEFAULT_SYLLABUS,
+  findMatchingSchemeForSelection,
+  formatBoardFromSelection,
+  normalizeSessionTerm,
+  parseBoardToSelection
+} from '@/lib/examCatalog';
+import {
   PREVERIFIED_SCHEMES,
-  findMatchingScheme
+  findMatchingScheme,
+  normalizeParsedScheme
 } from '@/lib/markingScheme';
+import {
+  deleteLocalSubmissionPages,
+  loadLocalSubmissionPages,
+  saveLocalSubmissionPages
+} from '@/lib/localPageStore';
 import { isPdfFile, renderPdfFileToQueuedPages } from '@/lib/pdfRenderer';
 import {
   buildQueuedPageFromFile,
@@ -24,13 +38,17 @@ import { getSupabaseConfig } from '@/lib/supabase/config';
 import {
   createSubjectFolderDb,
   createVariantFolderDb,
+  deleteSubjectFolderDb,
+  deleteVariantFolderDb,
   fetchUserFolders,
   fetchUserProfile,
+  renameSubjectFolderDb,
+  renameVariantFolderDb,
   updateUserProfile
 } from '@/lib/supabase/db';
 import { uploadAnswerSheetBatch } from '@/lib/supabase/storage';
 import Sidebar from './Sidebar';
-import Topbar from './Topbar';
+import WelcomeView from './WelcomeView';
 import HomeView from './HomeView';
 import FoldersView from './FoldersView';
 import GraderView from './GraderView';
@@ -39,6 +57,7 @@ import ProgressView from './ProgressView';
 import ProfileView from './ProfileView';
 import AuthModal from './AuthModal';
 import MarkingSchemeModal from './MarkingSchemeModal';
+import GradingQueueWidget from './GradingQueueWidget';
 
 const CUSTOM_SCHEMES_STORAGE_KEY = 'snapmark_custom_schemes_v1';
 const LOCAL_SUBMISSIONS_STORAGE_KEY = 'snapmark_submissions_v1';
@@ -111,13 +130,23 @@ const DEFAULT_DETECT = {
 
 export default function SnapMarkApp() {
   const [role, setRole] = useState('student');
-  const [board, setBoard] = useState('Edexcel IAL');
+  const [syllabus, setSyllabus] = useState(DEFAULT_SYLLABUS);
+  const [qualification, setQualification] = useState(DEFAULT_QUALIFICATION);
+  const [board, setBoard] = useState(
+    formatBoardFromSelection(DEFAULT_SYLLABUS, DEFAULT_QUALIFICATION)
+  );
   const [studentName, setStudentName] = useState('Student');
   const [studentEmail, setStudentEmail] = useState('');
   const [darkMode, setDarkMode] = useState(false);
 
-  const [currentView, setCurrentView] = useState('home');
+  const [currentView, setCurrentView] = useState('welcome');
+  const [previousView, setPreviousView] = useState('home');
+  const [gradeFlowInitialStep, setGradeFlowInitialStep] = useState('details');
+  const [gradeFlowMode, setGradeFlowMode] = useState('grade');
+  const [pinnedProgressSubjects, setPinnedProgressSubjects] = useState([]);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+  const [sidebarWidth, setSidebarWidth] = useState(256);
+  const [isResizingSidebar, setIsResizingSidebar] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
   const [profileFocusSection, setProfileFocusSection] = useState(null);
 
@@ -125,8 +154,10 @@ export default function SnapMarkApp() {
   const [selectedFolderId, setSelectedFolderId] = useState('');
   const [selectedVariantId, setSelectedVariantId] = useState(null);
   const [creatingSubjectOrigin, setCreatingSubjectOrigin] = useState(null);
+  const [creatingSubjectMode, setCreatingSubjectMode] = useState('standard');
   const [creatingVariantForFolderId, setCreatingVariantForFolderId] = useState(null);
   const [creatingVariantOrigin, setCreatingVariantOrigin] = useState(null);
+  const [deleteConfirm, setDeleteConfirm] = useState(null);
 
   const [history, setHistory] = useState([]);
   const [progressSnapshots, setProgressSnapshots] = useState([]);
@@ -134,23 +165,29 @@ export default function SnapMarkApp() {
   const [selectedComp, setSelectedComp] = useState('All');
 
   const [queuedPages, setQueuedPages] = useState([]);
+  const [msQueuedPages, setMsQueuedPages] = useState([]);
+  const [msVerifiedForPages, setMsVerifiedForPages] = useState(false);
+  const [isParsingMs, setIsParsingMs] = useState(false);
   const [paperDetails, setPaperDetails] = useState({
     subject: '',
     year: '',
     term: '',
     paper: '',
-    paperCode: ''
+    paperCode: '',
+    isCustom: false
   });
   const [detectState, setDetectState] = useState(DEFAULT_DETECT);
   const [markingSchemes, setMarkingSchemes] = useState(PREVERIFIED_SCHEMES);
-  const [activeMarkingSchemeId, setActiveMarkingSchemeId] = useState(PREVERIFIED_SCHEMES[0].id);
+  const [activeMarkingSchemeId, setActiveMarkingSchemeId] = useState('');
   const [msModalState, setMsModalState] = useState({
     isOpen: false,
     tab: 'library',
-    file: null
+    file: null,
+    draftScheme: null
   });
   const [teacherStudentName, setTeacherStudentName] = useState('');
 
+  const [gradingQueue, setGradingQueue] = useState([]);
   const [activeResult, setActiveResult] = useState(null);
   const [isScanning, setIsScanning] = useState(false);
   const [scanProgress, setScanProgress] = useState({
@@ -169,8 +206,42 @@ export default function SnapMarkApp() {
   const [toastVisible, setToastVisible] = useState(false);
 
   const toastTimerRef = useRef(null);
+  const themeHydratedRef = useRef(false);
   const detectSeqRef = useRef(0);
   const scanTimerRef = useRef(null);
+  const pendingPayloadsRef = useRef(new Map());
+  const queueOrderRef = useRef([]);
+  const queueWorkerBusyRef = useRef(false);
+  const activeSessionKeyRef = useRef(null);
+  const liveJobResultsRef = useRef(new Map());
+  const isTeacherRef = useRef(false);
+  const authUserRef = useRef(null);
+
+  useEffect(() => {
+    activeSessionKeyRef.current = activeResult?.sessionKey || null;
+  }, [activeResult?.sessionKey]);
+
+  useEffect(() => {
+    isTeacherRef.current = role === 'teacher';
+  }, [role]);
+
+  useEffect(() => {
+    authUserRef.current = authUser;
+  }, [authUser]);
+
+  useEffect(() => {
+    const onKeyDown = (e) => {
+      if (e.key !== 'Escape') return;
+      if (authModalOpen || msModalState.isOpen || deleteConfirm) return;
+      if (document.querySelector('.results-fullscreen')) return;
+      if (currentView === 'results') {
+        setIsScanning(false);
+        setCurrentView('home');
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [authModalOpen, msModalState.isOpen, deleteConfirm, currentView]);
 
   const showToast = (msg) => {
     setToastMsg(msg);
@@ -180,7 +251,31 @@ export default function SnapMarkApp() {
   };
 
   useEffect(() => {
+    if (!themeHydratedRef.current) {
+      themeHydratedRef.current = true;
+      try {
+        const saved = window.localStorage.getItem('snapmark_theme_v1');
+        if (saved === 'dark') {
+          setDarkMode(true);
+          document.body.classList.add('dark');
+          return;
+        }
+        if (saved === 'light') {
+          setDarkMode(false);
+          document.body.classList.remove('dark');
+          return;
+        }
+      } catch {
+        // Ignore storage errors.
+      }
+    }
+
     document.body.classList.toggle('dark', darkMode);
+    try {
+      window.localStorage.setItem('snapmark_theme_v1', darkMode ? 'dark' : 'light');
+    } catch {
+      // Ignore storage errors.
+    }
   }, [darkMode]);
 
   const syncUserWorkspace = async (user) => {
@@ -192,14 +287,24 @@ export default function SnapMarkApp() {
     const metaBoard = user.user_metadata?.exam_board;
     if (metaName) setStudentName(metaName);
     if (user.email) setStudentEmail(user.email);
-    if (metaBoard) setBoard(metaBoard);
+    if (metaBoard) {
+      setBoard(metaBoard);
+      const parsed = parseBoardToSelection(metaBoard);
+      setSyllabus(parsed.syllabus);
+      setQualification(parsed.qualification);
+    }
 
     try {
       const profile = await fetchUserProfile(supabase, user.id);
       if (profile) {
         if (profile.full_name) setStudentName(profile.full_name);
         if (profile.email) setStudentEmail(profile.email);
-        if (profile.exam_board) setBoard(profile.exam_board);
+        if (profile.exam_board) {
+          setBoard(profile.exam_board);
+          const parsed = parseBoardToSelection(profile.exam_board);
+          setSyllabus(parsed.syllabus);
+          setQualification(parsed.qualification);
+        }
       }
 
       const dbFolders = await fetchUserFolders(supabase, user.id);
@@ -223,6 +328,18 @@ export default function SnapMarkApp() {
   };
 
   useEffect(() => {
+    try {
+      const savedWidth = window.localStorage.getItem('snapmark_sidebar_width_v1');
+      if (savedWidth) {
+        const parsed = Number(savedWidth);
+        if (Number.isFinite(parsed)) {
+          setSidebarWidth(Math.min(440, Math.max(200, Math.round(parsed))));
+        }
+      }
+    } catch {
+      // Ignore storage errors.
+    }
+
     const localFolders = loadLocalFolders();
     setFolders(localFolders);
     setSelectedFolderId(localFolders[0]?.id || '');
@@ -230,6 +347,20 @@ export default function SnapMarkApp() {
 
     const localSaved = loadLocalSubmissions();
     setHistory(localSaved);
+
+    Promise.all(
+      localSaved.map(async (item) => {
+        const missingImg = (item.pages || []).some((pg) => !pg?.previewUrl);
+        if (!missingImg && (item.pages || []).length > 0) return item;
+        const hydratedPages = await loadLocalSubmissionPages(item.id);
+        if (!hydratedPages || hydratedPages.length === 0) return item;
+        return { ...item, pages: hydratedPages };
+      })
+    ).then((hydratedHistory) => {
+      setHistory((prev) =>
+        prev.map((curr) => hydratedHistory.find((h) => h.id === curr.id) || curr)
+      );
+    });
 
     const supabase = createSupabaseBrowserClient();
     if (!supabase) return undefined;
@@ -239,7 +370,12 @@ export default function SnapMarkApp() {
       if (!active) return;
       const user = data?.user || null;
       setAuthUser(user);
-      if (user) syncUserWorkspace(user);
+      if (user) {
+        setCurrentView('home');
+        syncUserWorkspace(user);
+      } else {
+        setCurrentView('welcome');
+      }
     });
 
     const {
@@ -248,6 +384,7 @@ export default function SnapMarkApp() {
       const user = session?.user || null;
       setAuthUser(user);
       if (user) {
+        setCurrentView((prev) => (prev === 'welcome' ? 'home' : prev));
         syncUserWorkspace(user);
       } else {
         setStudentName('Student');
@@ -301,18 +438,29 @@ export default function SnapMarkApp() {
   }, [authUser]);
 
   useEffect(() => {
-    const matched = findMatchingScheme(markingSchemes, {
-      paperCode: paperDetails.paperCode,
-      subject: paperDetails.subject,
+    const matchedBySelection = findMatchingSchemeForSelection(markingSchemes, {
+      syllabus,
+      qualification,
       year: paperDetails.year,
       term: paperDetails.term,
-      examBoard: board
+      subject: paperDetails.subject,
+      paper: paperDetails.paper || paperDetails.paperCode
     });
-    if (matched) {
-      setActiveMarkingSchemeId(matched.id);
-    }
+    const matched =
+      matchedBySelection ||
+      findMatchingScheme(markingSchemes, {
+        paperCode: paperDetails.paperCode,
+        subject: paperDetails.subject,
+        year: paperDetails.year,
+        term: normalizeSessionTerm(paperDetails.term),
+        examBoard: board
+      });
+    setActiveMarkingSchemeId(matched ? matched.id : '');
   }, [
+    syllabus,
+    qualification,
     paperDetails.paperCode,
+    paperDetails.paper,
     paperDetails.subject,
     paperDetails.year,
     paperDetails.term,
@@ -333,7 +481,6 @@ export default function SnapMarkApp() {
       ? 'Teacher'
       : studentName
     : studentName;
-  const displayRole = isTeacher ? 'Teacher' : 'Student';
   const nameWords = displayName.split(/\s+/).filter(Boolean);
   const initials =
     nameWords.length > 1
@@ -343,18 +490,42 @@ export default function SnapMarkApp() {
           .join('')
       : displayName.slice(0, 2).toUpperCase() || 'ST';
 
-  const topbarTitles = {
-    home: 'Home',
-    folders: 'Subjects and Folders',
-    grader: 'SnapMarker — Past Paper Grader',
-    results: 'Grading Results',
-    progress: isTeacher ? 'Class & Student Progress' : 'Subject Progress',
-    profile: 'Profile & Settings'
+  const navigateTo = (view) => {
+    setCurrentView((prev) => {
+      if (view === 'results' && prev !== 'results') {
+        setPreviousView(prev || 'home');
+      }
+      return view;
+    });
+    setMobileOpen(false);
   };
 
-  const navigateTo = (view) => {
-    setCurrentView(view);
-    setMobileOpen(false);
+  const openGradeFlow = (step = 'details') => {
+    setGradeFlowMode('grade');
+    setGradeFlowInitialStep(step);
+    setMsVerifiedForPages(false);
+    navigateTo('grade-flow');
+  };
+
+  const openAnalyzeFlow = () => {
+    setGradeFlowMode('analyze');
+    setGradeFlowInitialStep('details');
+    navigateTo('grade-flow');
+  };
+
+  const handleChangeSyllabusQualification = async (nextSyllabus, nextQualification) => {
+    setSyllabus(nextSyllabus);
+    setQualification(nextQualification);
+    const nextBoard = formatBoardFromSelection(nextSyllabus, nextQualification);
+    setBoard(nextBoard);
+    const supabase = authUser ? createSupabaseBrowserClient() : null;
+    if (supabase && authUser) {
+      try {
+        await updateUserProfile(supabase, authUser.id, { exam_board: nextBoard });
+      } catch {
+        // Ignore if profiles table is unavailable.
+      }
+    }
   };
 
   const detectFromFilename = (fileName, forceMatch = false) => {
@@ -492,7 +663,7 @@ export default function SnapMarkApp() {
       showToast(`${toastPrefix} ${accepted.length} page(s). Total: ${nextQueue.length}`);
     }
 
-    if (queuedPages.length === 0 && accepted[0]) {
+    if (queuedPages.length === 0 && accepted[0] && !(paperDetails.subject && paperDetails.paper)) {
       runDetection(accepted[0], accepted[0].source === 'webcam');
     }
   };
@@ -583,84 +754,181 @@ export default function SnapMarkApp() {
     setDetectState(DEFAULT_DETECT);
   };
 
-  const handleStartScan = async () => {
-    if (queuedPages.length === 0) {
-      showToast('Upload or scan your paper first.');
-      return;
-    }
-    if (detectState.kind === 'fail' && !paperDetails.subject.trim()) {
-      showToast('We could not read the paper. Enter the details first.');
+  const appendMsPages = (newPages, toastPrefix = 'Added') => {
+    const remaining = Math.max(0, MAX_EXAM_PAGES - msQueuedPages.length);
+    if (remaining <= 0) {
+      newPages.forEach(revokePagePreview);
+      showToast(`Marking scheme limit is ${MAX_EXAM_PAGES} pages.`);
       return;
     }
 
-    let candidateName = (detectedCandidateName || studentName).toUpperCase();
-    if (isTeacher) {
-      const typed = teacherStudentName.trim();
-      if (!typed) {
-        showToast('Please enter the student’s name before scanning.');
-        return;
+    const accepted = newPages.slice(0, remaining);
+    const rejected = newPages.slice(remaining);
+    rejected.forEach(revokePagePreview);
+
+    const nextQueue = [...msQueuedPages, ...accepted];
+    setMsQueuedPages(nextQueue);
+    setMsVerifiedForPages(false);
+    showToast(`${toastPrefix} ${accepted.length} marking scheme page(s).`);
+  };
+
+  const handleAddMsFiles = async (files) => {
+    let remaining = Math.max(0, MAX_EXAM_PAGES - msQueuedPages.length);
+    if (remaining <= 0) {
+      showToast(`Marking scheme limit is ${MAX_EXAM_PAGES} pages.`);
+      return;
+    }
+
+    const built = [];
+    for (const file of files) {
+      if (remaining <= 0) break;
+      if (isPdfFile(file)) {
+        showToast('Rendering marking scheme PDF pages...');
+        try {
+          const pdfPages = await renderPdfFileToQueuedPages(file, { maxPages: remaining });
+          if (pdfPages.length > 0) {
+            built.push(...pdfPages);
+            remaining = Math.max(0, remaining - pdfPages.length);
+            continue;
+          }
+        } catch {
+          // Fall back to keeping raw PDF queued.
+        }
       }
-      candidateName = typed.toUpperCase();
+      const processed = await compressImageFile(file);
+      built.push(buildQueuedPageFromFile(processed, 'upload'));
+      remaining = Math.max(0, remaining - 1);
     }
 
-    const targetFolder = folders.find((f) => f.id === selectedFolderId) || folders[0];
-    const subj = paperDetails.subject.trim() || targetFolder?.name || 'Physics';
-    const yr = paperDetails.year.trim() || '2026';
-    const term = paperDetails.term.trim() || 'May';
-    const paper = paperDetails.paperCode.trim() || paperDetails.paper.trim() || 'U3';
-    const fullLabel = `${yr} / ${term} / ${paper}`;
-    const headerLabel = `${subj}/${yr}/${term}/${paper}`;
+    if (built.length > 0) {
+      appendMsPages(built, 'Attached');
+    }
+  };
 
-    const submissionPages = queuedPages.map((pg) => ({
-      id: pg.id,
-      name: pg.name,
-      mimeType: pg.mimeType || pg.file?.type || 'application/octet-stream',
-      isImage: pg.isImage,
-      previewUrl: pg.previewUrl
-    }));
+  const handleAddMsWebcamPages = (pages) => {
+    appendMsPages(pages, 'Captured');
+  };
 
-    const newId = `h-${Date.now()}`;
+  const handleRemoveMsPage = (id) => {
+    setMsVerifiedForPages(false);
+    setMsQueuedPages((prev) => {
+      const target = prev.find((p) => p.id === id);
+      if (target) revokePagePreview(target);
+      return prev.filter((p) => p.id !== id);
+    });
+  };
 
-    setActiveResult({
-      id: newId,
-      sessionKey: newId,
-      historyId: newId,
+  const handleClearMsPages = () => {
+    setMsVerifiedForPages(false);
+    msQueuedPages.forEach(revokePagePreview);
+    setMsQueuedPages([]);
+  };
+
+  const handleParseMsPages = async () => {
+    if (msQueuedPages.length === 0) {
+      showToast('Upload or scan your marking scheme first.');
+      return;
+    }
+
+    setIsParsingMs(true);
+    try {
+      const fd = new FormData();
+      msQueuedPages.forEach((pg) => {
+        if (pg.file) fd.append('pages', pg.file);
+      });
+      fd.append('examBoard', board);
+      fd.append('subject', paperDetails.subject || '');
+      fd.append('year', paperDetails.year || '');
+      fd.append('term', normalizeSessionTerm(paperDetails.term) || '');
+      fd.append('paperCode', paperDetails.paperCode || paperDetails.paper || '');
+      fd.append('variant', paperDetails.paper || '');
+
+      const res = await fetch('/api/marking-schemes/parse', {
+        method: 'POST',
+        body: fd
+      });
+      const payload = await res.json();
+      if (!res.ok || !payload?.ok) {
+        throw new Error(payload?.error || 'Could not extract marking scheme.');
+      }
+
+      const normalized = normalizeParsedScheme(payload.scheme, {
+        exam_board: board,
+        subject: paperDetails.subject || payload.scheme?.subject,
+        year: paperDetails.year ? Number(paperDetails.year) : payload.scheme?.year,
+        term: normalizeSessionTerm(paperDetails.term) || payload.scheme?.term,
+        paper_code: paperDetails.paperCode || paperDetails.paper || payload.scheme?.paper_code,
+        variant: paperDetails.paper || payload.scheme?.variant,
+        is_verified: false,
+        source_type: 'custom_parsed'
+      });
+
+      setMsModalState({
+        isOpen: true,
+        tab: 'verify',
+        file: null,
+        draftScheme: normalized
+      });
+      showToast(`Extracted ${normalized.questions.length} question(s). Review & verify below.`);
+    } catch (err) {
+      showToast(err?.message || 'Could not extract marking scheme.');
+    } finally {
+      setIsParsingMs(false);
+    }
+  };
+
+  const executeQueuedJob = async (jobPayload) => {
+    const {
+      jobId,
+      queuedPagesSnapshot,
+      submissionPages,
+      candidateName,
+      subj,
+      yr,
+      term,
+      paper,
+      variantName,
+      fullLabel,
       headerLabel,
-      titleLabel: isTeacher ? `${headerLabel} • Student: ${candidateName}` : headerLabel,
-      candidateLabel: `CANDIDATE: ${candidateName}`,
-      questions: [],
-      pages: submissionPages
-    });
+      boardSnapshot,
+      targetSubjFolderId,
+      targetVarId,
+      activeScheme
+    } = jobPayload;
 
-    setScanProgress({
-      active: true,
-      completedPages: 0,
-      totalPages: submissionPages.length,
-      message: 'Sending pages to Gemini AI...'
-    });
-    setIsScanning(true);
-    navigateTo('results');
-
-    const supabase = authUser ? createSupabaseBrowserClient() : null;
+    const currentAuthUser = authUserRef.current;
+    const supabase = currentAuthUser ? createSupabaseBrowserClient() : null;
     const storageSubmissionId =
       typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
         ? crypto.randomUUID()
         : `sub-${Date.now()}`;
 
+    setGradingQueue((prev) =>
+      prev.map((j) => (j.id === jobId ? { ...j, status: 'scanning' } : j))
+    );
+
+    if (activeSessionKeyRef.current === jobId) {
+      setIsScanning(true);
+      setScanProgress({
+        active: true,
+        completedPages: 0,
+        totalPages: submissionPages.length,
+        message: 'Sending pages to Gemini AI...'
+      });
+    }
+
     const uploadPromise =
-      supabase && authUser
+      supabase && currentAuthUser
         ? uploadAnswerSheetBatch(supabase, {
-            userId: authUser.id,
+            userId: currentAuthUser.id,
             submissionId: storageSubmissionId,
-            queuedPages
+            queuedPages: queuedPagesSnapshot
           }).catch(() => [])
         : Promise.resolve([]);
 
     try {
-      const activeScheme =
-        markingSchemes.find((s) => s.id === activeMarkingSchemeId) || null;
       const fd = new FormData();
-      queuedPages.forEach((pg) => {
+      queuedPagesSnapshot.forEach((pg) => {
         if (pg.file) fd.append('pages', pg.file);
       });
       if (activeScheme) {
@@ -669,12 +937,12 @@ export default function SnapMarkApp() {
       fd.append(
         'metadata',
         JSON.stringify({
-          examBoard: board,
+          examBoard: boardSnapshot,
           subject: subj,
           year: yr,
           term,
           paperCode: paper,
-          variant: paperDetails.paper,
+          variant: variantName,
           candidateName
         })
       );
@@ -697,32 +965,52 @@ export default function SnapMarkApp() {
           if (evt.type === 'progress') {
             const partialQuestions = Array.isArray(evt.questions) ? evt.questions : [];
             const candUpper = (evt.candidateName || candidateName).toUpperCase();
-            setIsScanning(false);
-            setActiveResult((prev) => ({
-              id: prev?.id || newId,
-              sessionKey: prev?.sessionKey || newId,
-              historyId: prev?.historyId || newId,
+            const completedPg = evt.completedPages || 0;
+            const totalPg = evt.totalPages || submissionPages.length;
+
+            const partialSnapshot = {
+              id: jobId,
+              sessionKey: jobId,
+              historyId: jobId,
               headerLabel,
-              titleLabel: isTeacher ? `${headerLabel} • Student: ${candUpper}` : headerLabel,
+              titleLabel: isTeacherRef.current
+                ? `${headerLabel} • Student: ${candUpper}`
+                : headerLabel,
               candidateLabel: `CANDIDATE: ${candUpper}`,
               questions: partialQuestions,
               pages: submissionPages,
-              totalPages: evt.totalPages || submissionPages.length,
-              model: evt.model || prev?.model,
-              summaryNotes: evt.summaryNotes || prev?.summaryNotes
-            }));
-            setScanProgress({
-              active: evt.completedBatches < evt.totalBatches,
-              completedPages: evt.completedPages || 0,
-              totalPages: evt.totalPages || submissionPages.length,
-              message: `Live grading: ${evt.completedPages || 0} / ${evt.totalPages || submissionPages.length} pages ready...`
-            });
+              totalPages: totalPg,
+              model: evt.model,
+              summaryNotes: evt.summaryNotes
+            };
+            liveJobResultsRef.current.set(jobId, partialSnapshot);
+
+            setGradingQueue((prev) =>
+              prev.map((j) =>
+                j.id === jobId
+                  ? { ...j, status: 'scanning', completedPages: completedPg, totalPages: totalPg }
+                  : j
+              )
+            );
+
+            if (activeSessionKeyRef.current === jobId) {
+              setIsScanning(false);
+              setActiveResult(partialSnapshot);
+              setScanProgress({
+                active: evt.completedBatches < evt.totalBatches,
+                completedPages: completedPg,
+                totalPages: totalPg,
+                message: `Live grading: ${completedPg} / ${totalPg} pages ready...`
+              });
+            }
           } else if (evt.type === 'status') {
-            setScanProgress((prev) => ({
-              ...prev,
-              active: true,
-              message: evt.message || prev.message
-            }));
+            if (activeSessionKeyRef.current === jobId) {
+              setScanProgress((prev) => ({
+                ...prev,
+                active: true,
+                message: evt.message || prev.message
+              }));
+            }
           } else if (evt.type === 'done') {
             payload = evt;
           } else if (evt.type === 'error') {
@@ -762,13 +1050,8 @@ export default function SnapMarkApp() {
       );
       const summary = payload.summary || summarizeQuestions(gradedQuestions);
       const finalCand = (payload.candidateName || candidateName).toUpperCase();
-      const targetSubject = targetFolder ? targetFolder.name : subj;
-      const targetVariant =
-        targetFolder?.variants?.find((v) => v.id === selectedVariantId)?.name ||
-        paperDetails.paper ||
-        'General';
 
-      let persistedId = newId;
+      let persistedId = jobId;
       let persistedMode = 'local';
 
       try {
@@ -777,17 +1060,17 @@ export default function SnapMarkApp() {
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
             submission: {
-              id: supabase && authUser ? storageSubmissionId : newId,
-              subjectFolderId: selectedFolderId,
-              paperFolderId: selectedVariantId,
+              id: supabase && currentAuthUser ? storageSubmissionId : jobId,
+              subjectFolderId: targetSubjFolderId,
+              paperFolderId: targetVarId,
               markingSchemeId: activeScheme?.id || null,
-              examBoard: board,
-              subject: targetSubject,
+              examBoard: boardSnapshot,
+              subject: subj,
               year: yr,
               term,
               paperCode: paper,
               paperLabel: fullLabel,
-              variant: targetVariant,
+              variant: variantName,
               candidateName: finalCand,
               pageCount: payload.totalPages || submissionPages.length
             },
@@ -816,18 +1099,23 @@ export default function SnapMarkApp() {
         // Non-blocking fallback to local state if persistence call fails.
       }
 
+      const now = new Date();
       const newHistoryItem = {
         id: persistedId,
         paperLabel: fullLabel,
-        subject: targetSubject,
-        folderId: selectedFolderId,
-        variantId: selectedVariantId,
-        completedDate: new Date().toLocaleDateString('en-GB', {
+        subject: subj,
+        folderId: targetSubjFolderId,
+        variantId: targetVarId,
+        completedDate: now.toLocaleDateString('en-GB', {
           day: '2-digit',
           month: 'short',
           year: 'numeric'
         }),
-        createdAt: new Date().toISOString(),
+        completedTime: now.toLocaleTimeString('en-US', {
+          hour: '2-digit',
+          minute: '2-digit'
+        }),
+        createdAt: now.toISOString(),
         marks: `${summary.awarded}/${summary.available}`,
         percent: summary.percent,
         grade: summary.grade,
@@ -841,36 +1129,240 @@ export default function SnapMarkApp() {
         persisted: persistedMode
       };
 
-      setHistory((prev) => {
-        const next = [newHistoryItem, ...prev];
-        if (persistedMode !== 'supabase') saveLocalSubmissions(next);
-        return next;
-      });
-      setActiveResult({
+      if (persistedMode !== 'supabase') {
+        saveLocalSubmissionPages(persistedId, queuedPagesSnapshot).catch(() => {});
+      }
+
+      const finalResultSnapshot = {
         id: persistedId,
-        sessionKey: newId,
+        sessionKey: jobId,
         historyId: persistedId,
         headerLabel,
-        titleLabel: isTeacher ? `${headerLabel} • Student: ${finalCand}` : headerLabel,
+        titleLabel: isTeacherRef.current
+          ? `${headerLabel} • Student: ${finalCand}`
+          : headerLabel,
         candidateLabel: `CANDIDATE: ${finalCand}`,
         questions: gradedQuestions,
         pages: submissionPages,
         totalPages: payload.totalPages,
         model: payload.model,
         summaryNotes: payload.summaryNotes
+      };
+      liveJobResultsRef.current.set(jobId, finalResultSnapshot);
+
+      setHistory((prev) => {
+        const next = [newHistoryItem, ...prev];
+        if (persistedMode !== 'supabase') saveLocalSubmissions(next);
+        return next;
       });
-      setScanProgress({ active: false, completedPages: 0, totalPages: 0, message: '' });
-      setIsScanning(false);
+
+      setGradingQueue((prev) =>
+        prev.map((j) =>
+          j.id === jobId
+            ? {
+                ...j,
+                status: 'done',
+                completedPages: payload.totalPages || submissionPages.length,
+                totalPages: payload.totalPages || submissionPages.length,
+                percent: summary.percent,
+                resultId: persistedId
+              }
+            : j
+        )
+      );
+
+      if (activeSessionKeyRef.current === jobId) {
+        setActiveResult(finalResultSnapshot);
+        setScanProgress({ active: false, completedPages: 0, totalPages: 0, message: '' });
+        setIsScanning(false);
+      }
+
       showToast(
-        `Graded with Gemini (${payload.model}): ${summary.awarded}/${summary.available} (${summary.percent}%)${
+        `Graded ${subj} ${paper}: ${summary.awarded}/${summary.available} (${summary.percent}%)${
           persistedMode === 'supabase' ? ' • Saved to Supabase' : ''
         }`
       );
     } catch (err) {
-      setScanProgress({ active: false, completedPages: 0, totalPages: 0, message: '' });
-      setIsScanning(false);
-      navigateTo('grader');
-      showToast(err?.message || 'Could not grade paper. Please retry.');
+      setGradingQueue((prev) =>
+        prev.map((j) => (j.id === jobId ? { ...j, status: 'error' } : j))
+      );
+      if (activeSessionKeyRef.current === jobId) {
+        setScanProgress({ active: false, completedPages: 0, totalPages: 0, message: '' });
+        setIsScanning(false);
+      }
+      showToast(err?.message || `Could not grade ${subj} ${paper}.`);
+    }
+  };
+
+  const processNextQueueJob = async () => {
+    if (queueWorkerBusyRef.current) return;
+    const nextJobId = queueOrderRef.current.shift();
+    if (!nextJobId) return;
+    const payload = pendingPayloadsRef.current.get(nextJobId);
+    pendingPayloadsRef.current.delete(nextJobId);
+    if (!payload) {
+      processNextQueueJob();
+      return;
+    }
+
+    queueWorkerBusyRef.current = true;
+    try {
+      await executeQueuedJob(payload);
+    } finally {
+      queueWorkerBusyRef.current = false;
+      processNextQueueJob();
+    }
+  };
+
+  const handleStartScan = async (overrideScheme = null) => {
+    if (queuedPages.length === 0) {
+      showToast('Upload or scan your paper first.');
+      return;
+    }
+
+    let candidateName = (detectedCandidateName || studentName).toUpperCase();
+    if (isTeacher) {
+      const typed = teacherStudentName.trim();
+      if (!typed) {
+        showToast('Please enter the student’s name before scanning.');
+        return;
+      }
+      candidateName = typed.toUpperCase();
+    }
+
+    const matchingFolder = folders.find(
+      (f) => f.name.toLowerCase() === (paperDetails.subject || '').toLowerCase()
+    );
+    const targetFolder =
+      matchingFolder || folders.find((f) => f.id === selectedFolderId) || folders[0] || null;
+    const targetSubjFolderId = targetFolder?.id || '';
+    const matchingVariant = targetFolder?.variants?.find(
+      (v) => v.name.toLowerCase() === (paperDetails.paper || '').toLowerCase()
+    );
+    const targetVarId =
+      matchingVariant?.id || (targetFolder?.id === selectedFolderId ? selectedVariantId : null);
+
+    const subj = paperDetails.subject.trim() || targetFolder?.name || 'Custom';
+    const yr = paperDetails.year.trim() || String(new Date().getFullYear());
+    const term = normalizeSessionTerm(paperDetails.term) || 'Custom';
+    const paper = paperDetails.paperCode.trim() || paperDetails.paper.trim() || 'Paper 1';
+    const variantName =
+      targetFolder?.variants?.find((v) => v.id === targetVarId)?.name ||
+      paperDetails.paper ||
+      'General';
+    const fullLabel = paperDetails.isCustom ? `${subj} · ${paper}` : `${yr} / ${term} / ${paper}`;
+    const headerLabel = paperDetails.isCustom ? `${subj}/${paper}` : `${subj}/${yr}/${term}/${paper}`;
+
+    const queuedPagesSnapshot = [...queuedPages];
+    const submissionPages = queuedPagesSnapshot.map((pg) => ({
+      id: pg.id,
+      name: pg.name,
+      mimeType: pg.mimeType || pg.file?.type || 'application/octet-stream',
+      isImage: pg.isImage,
+      previewUrl: pg.previewUrl
+    }));
+
+    const jobId = `h-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+    const activeScheme =
+      overrideScheme ||
+      markingSchemes.find((s) => s.id === activeMarkingSchemeId) ||
+      findMatchingSchemeForSelection(markingSchemes, {
+        syllabus,
+        qualification,
+        year: paperDetails.year,
+        term,
+        subject: subj,
+        paper: paperDetails.paper || paper
+      }) ||
+      null;
+
+    const initialResultSnapshot = {
+      id: jobId,
+      sessionKey: jobId,
+      historyId: jobId,
+      headerLabel,
+      titleLabel: isTeacher ? `${headerLabel} • Student: ${candidateName}` : headerLabel,
+      candidateLabel: `CANDIDATE: ${candidateName}`,
+      questions: [],
+      pages: submissionPages
+    };
+    liveJobResultsRef.current.set(jobId, initialResultSnapshot);
+
+    const queueTitle = `${subj} · ${paperDetails.paper || paper}`;
+    pendingPayloadsRef.current.set(jobId, {
+      jobId,
+      queuedPagesSnapshot,
+      submissionPages,
+      candidateName,
+      subj: targetFolder ? targetFolder.name : subj,
+      yr,
+      term,
+      paper,
+      variantName,
+      fullLabel,
+      headerLabel,
+      boardSnapshot: board,
+      targetSubjFolderId,
+      targetVarId,
+      activeScheme
+    });
+    queueOrderRef.current.push(jobId);
+
+    setGradingQueue((prev) => [
+      ...prev,
+      {
+        id: jobId,
+        title: queueTitle,
+        folderId: targetSubjFolderId,
+        variantId: targetVarId,
+        subject: subj,
+        paper: variantName,
+        status: queueWorkerBusyRef.current ? 'queued' : 'scanning',
+        completedPages: 0,
+        totalPages: submissionPages.length,
+        percent: null,
+        resultId: jobId
+      }
+    ]);
+
+    // Clear working trays without revoking blob URLs because the queued job still uses them.
+    setQueuedPages([]);
+    setMsQueuedPages([]);
+    setMsVerifiedForPages(false);
+    setActiveResult(initialResultSnapshot);
+    setScanProgress({
+      active: true,
+      completedPages: 0,
+      totalPages: submissionPages.length,
+      message: queueWorkerBusyRef.current
+        ? 'Queued behind active scan — press Esc anytime to keep working.'
+        : 'Sending pages to Gemini AI...'
+    });
+    setIsScanning(true);
+    navigateTo('results');
+    showToast(`Added "${queueTitle}" to queue. Press Esc anytime to return to Dashboard.`);
+    processNextQueueJob();
+  };
+
+  const handleOpenQueueItem = (job) => {
+    if (!job) return;
+    const finishedItem = history.find((h) => h.id === job.resultId || h.id === job.id);
+    if (finishedItem) {
+      handleOpenHistoryItem(finishedItem.id);
+      return;
+    }
+    const liveSnap = liveJobResultsRef.current.get(job.id);
+    if (liveSnap) {
+      setActiveResult(liveSnap);
+      const hasPartialQuestions = Array.isArray(liveSnap.questions) && liveSnap.questions.length > 0;
+      setIsScanning(job.status === 'scanning' && !hasPartialQuestions);
+      setScanProgress({
+        active: job.status === 'scanning',
+        completedPages: job.completedPages || 0,
+        totalPages: job.totalPages || 0,
+        message: `Live grading: ${job.completedPages || 0} / ${job.totalPages || 0} pages ready...`
+      });
+      navigateTo('results');
     }
   };
 
@@ -958,17 +1450,19 @@ export default function SnapMarkApp() {
     }
   };
 
-  const handleTriggerCreateSubject = (origin = 'folders') => {
+  const handleTriggerCreateSubject = (origin = 'folders', mode = 'standard') => {
     if (origin === 'sidebar' && sidebarCollapsed) {
       setSidebarCollapsed(false);
     }
     setCreatingVariantForFolderId(null);
     setCreatingVariantOrigin(null);
+    setCreatingSubjectMode(mode);
     setCreatingSubjectOrigin(origin);
   };
 
   const handleCancelCreateSubject = () => {
     setCreatingSubjectOrigin(null);
+    setCreatingSubjectMode('standard');
   };
 
   const handleTriggerCreateVariant = (fId, origin = 'folders') => {
@@ -989,18 +1483,20 @@ export default function SnapMarkApp() {
     setCreatingVariantOrigin(null);
   };
 
-  const handleCommitCreateSubject = async (rawName) => {
+  const handleCommitCreateSubject = async (rawName, isCustom = false) => {
     const name = (rawName || '').trim();
     setCreatingSubjectOrigin(null);
+    setCreatingSubjectMode('standard');
     if (!name) return;
 
     const supabase = authUser ? createSupabaseBrowserClient() : null;
     if (supabase && authUser) {
       try {
         const created = await createSubjectFolderDb(supabase, authUser.id, name);
-        setFolders((prev) => [...prev, created]);
-        setSelectedFolderId(created.id);
-        setSelectedVariantId(created.variants[0]?.id || null);
+        const createdWithFlag = { ...created, isCustom };
+        setFolders((prev) => [...prev, createdWithFlag]);
+        setSelectedFolderId(createdWithFlag.id);
+        setSelectedVariantId(createdWithFlag.variants[0]?.id || null);
         showToast(`Created subject folder "${name}"`);
         return;
       } catch {
@@ -1015,6 +1511,7 @@ export default function SnapMarkApp() {
         {
           id: newId,
           name,
+          isCustom,
           expanded: true,
           variants: []
         }
@@ -1025,6 +1522,62 @@ export default function SnapMarkApp() {
     setSelectedFolderId(newId);
     setSelectedVariantId(null);
     showToast(`Created subject folder "${name}"`);
+  };
+
+  const handleRenameSubject = async (folderId, rawName) => {
+    const name = (rawName || '').trim();
+    if (!name) return;
+
+    const supabase = authUser ? createSupabaseBrowserClient() : null;
+    const isUuid = /^[0-9a-f-]{36}$/i.test(String(folderId || ''));
+    if (supabase && authUser && isUuid) {
+      try {
+        await renameSubjectFolderDb(supabase, authUser.id, folderId, name);
+      } catch {
+        // Keep local optimistic update.
+      }
+    }
+
+    setFolders((prev) => {
+      const next = prev.map((f) => (f.id === folderId ? { ...f, name } : f));
+      saveLocalFolders(next);
+      return next;
+    });
+    setHistory((prev) => {
+      const next = prev.map((h) => (h.folderId === folderId ? { ...h, subject: name } : h));
+      saveLocalSubmissions(next);
+      return next;
+    });
+    showToast(`Renamed folder to "${name}".`);
+  };
+
+  const handleRenameVariant = async (folderId, variantId, rawName) => {
+    const name = (rawName || '').trim();
+    if (!name) return;
+
+    const supabase = authUser ? createSupabaseBrowserClient() : null;
+    const isUuid = /^[0-9a-f-]{36}$/i.test(String(variantId || ''));
+    if (supabase && authUser && isUuid) {
+      try {
+        await renameVariantFolderDb(supabase, authUser.id, variantId, name);
+      } catch {
+        // Keep local optimistic update.
+      }
+    }
+
+    setFolders((prev) => {
+      const next = prev.map((f) =>
+        f.id === folderId
+          ? {
+              ...f,
+              variants: (f.variants || []).map((v) => (v.id === variantId ? { ...v, name } : v))
+            }
+          : f
+      );
+      saveLocalFolders(next);
+      return next;
+    });
+    showToast(`Renamed paper folder to "${name}".`);
   };
 
   const handleCommitCreateVariant = async (folderId, rawName) => {
@@ -1071,12 +1624,100 @@ export default function SnapMarkApp() {
     showToast(`Added "${name}" inside ${parent?.name || 'folder'}`);
   };
 
+  const handleConfirmDeleteFolder = async () => {
+    if (!deleteConfirm) return;
+    const { type, folder, variant } = deleteConfirm;
+    setDeleteConfirm(null);
+
+    const supabase = authUser ? createSupabaseBrowserClient() : null;
+    const isUuid = (val) => /^[0-9a-f-]{36}$/i.test(String(val || ''));
+
+    if (type === 'subject' && folder) {
+      if (supabase && authUser && isUuid(folder.id)) {
+        try {
+          await deleteSubjectFolderDb(supabase, authUser.id, folder.id);
+        } catch {
+          // Continue updating UI cleanly.
+        }
+      }
+
+      const variantIds = new Set((folder.variants || []).map((v) => v.id));
+      const remainingFolders = folders.filter((f) => f.id !== folder.id);
+      setFolders(remainingFolders);
+      saveLocalFolders(remainingFolders);
+
+      if (selectedFolderId === folder.id) {
+        const nextF = remainingFolders[0] || null;
+        setSelectedFolderId(nextF?.id || '');
+        setSelectedVariantId(nextF?.variants?.[0]?.id || null);
+      }
+
+      const removedSubIds = new Set();
+      setHistory((prev) => {
+        const next = prev.filter((item) => {
+          const match = item.folderId === folder.id || variantIds.has(item.variantId);
+          if (match) removedSubIds.add(item.id);
+          return !match;
+        });
+        saveLocalSubmissions(next);
+        return next;
+      });
+      removedSubIds.forEach((subId) => {
+        deleteLocalSubmissionPages(subId).catch(() => {});
+      });
+      setProgressSnapshots((prev) =>
+        prev.filter((snap) => !removedSubIds.has(snap.submission_id))
+      );
+      showToast(`Deleted "${folder.name}" folder and its contents.`);
+    } else if (type === 'variant' && folder && variant) {
+      if (supabase && authUser && isUuid(variant.id)) {
+        try {
+          await deleteVariantFolderDb(supabase, authUser.id, variant.id);
+        } catch {
+          // Continue updating UI cleanly.
+        }
+      }
+
+      const remainingFolders = folders.map((f) =>
+        f.id === folder.id
+          ? { ...f, variants: (f.variants || []).filter((v) => v.id !== variant.id) }
+          : f
+      );
+      setFolders(remainingFolders);
+      saveLocalFolders(remainingFolders);
+
+      if (selectedVariantId === variant.id) {
+        const parent = remainingFolders.find((f) => f.id === folder.id);
+        setSelectedVariantId(parent?.variants?.[0]?.id || null);
+      }
+
+      const removedSubIds = new Set();
+      setHistory((prev) => {
+        const next = prev.filter((item) => {
+          const match = item.variantId === variant.id;
+          if (match) removedSubIds.add(item.id);
+          return !match;
+        });
+        saveLocalSubmissions(next);
+        return next;
+      });
+      removedSubIds.forEach((subId) => {
+        deleteLocalSubmissionPages(subId).catch(() => {});
+      });
+      setProgressSnapshots((prev) =>
+        prev.filter((snap) => !removedSubIds.has(snap.submission_id))
+      );
+      showToast(`Deleted "${variant.name}" paper folder and its contents.`);
+    }
+  };
+
   const handleSignOut = async () => {
     const supabase = createSupabaseBrowserClient();
     if (supabase) {
       await supabase.auth.signOut();
     }
     setAuthUser(null);
+    setCurrentView('welcome');
     showToast('Signed out.');
   };
 
@@ -1090,92 +1731,198 @@ export default function SnapMarkApp() {
     [history]
   );
 
+  const showSidebar = currentView !== 'welcome';
+
   return (
-    <div className="app-shell">
+    <div className="app-shell" style={{ '--sidebar-w': `${sidebarWidth}px` }}>
       <div className="app-content-wrapper">
-        <Sidebar
-          currentView={currentView}
-          sidebarCollapsed={sidebarCollapsed}
-          mobileOpen={mobileOpen}
-          role={role}
-          darkMode={darkMode}
-          folders={folders}
-          history={history}
-          selectedFolderId={selectedFolderId}
-          selectedVariantId={selectedVariantId}
-          creatingSubjectFolder={creatingSubjectOrigin === 'sidebar'}
-          creatingVariantForFolderId={
-            creatingVariantOrigin === 'sidebar' ? creatingVariantForFolderId : null
-          }
-          subjectsData={liveSubjectsData}
-          selectedSubject={selectedSubject}
-          selectedComp={selectedComp}
-          onNavigate={navigateTo}
-          onToggleCollapse={() => setSidebarCollapsed((c) => !c)}
-          onCloseMobile={() => setMobileOpen(false)}
-          onToggleDarkMode={() => setDarkMode((d) => !d)}
-          authUser={authUser}
-          onOpenAuth={() => setAuthModalOpen(true)}
-          onLogout={handleSignOut}
-          onToggleFolderExpanded={(fId) =>
-            setFolders((prev) =>
-              prev.map((f) => (f.id === fId ? { ...f, expanded: !f.expanded } : f))
-            )
-          }
-          onSelectFolderNode={(fId, vId) => {
-            setSelectedFolderId(fId);
-            setSelectedVariantId(vId);
-            setFolders((prev) =>
-              prev.map((f) => (f.id === fId ? { ...f, expanded: true } : f))
-            );
-            navigateTo('folders');
-          }}
-          onTriggerCreateSubject={handleTriggerCreateSubject}
-          onCommitCreateSubject={handleCommitCreateSubject}
-          onCancelCreateSubject={handleCancelCreateSubject}
-          onTriggerCreateVariant={handleTriggerCreateVariant}
-          onCommitCreateVariant={handleCommitCreateVariant}
-          onCancelCreateVariant={handleCancelCreateVariant}
-          onSelectProgressSubject={(subj) => {
-            setSelectedSubject(subj);
-            setSelectedComp(getRealSubjectVariants(liveSubjectsData, subj)[0] || 'All');
-            navigateTo('progress');
-          }}
-          onSelectProgressComp={(subj, comp) => {
-            setSelectedSubject(subj);
-            setSelectedComp(comp);
-            navigateTo('progress');
-          }}
-        />
+        {showSidebar && (
+          <Sidebar
+            currentView={currentView}
+            sidebarCollapsed={sidebarCollapsed}
+            mobileOpen={mobileOpen}
+            isResizingSidebar={isResizingSidebar}
+            role={role}
+            darkMode={darkMode}
+            initials={initials}
+            syllabus={syllabus}
+            qualification={qualification}
+            folders={folders}
+            history={history}
+            selectedFolderId={selectedFolderId}
+            selectedVariantId={selectedVariantId}
+            creatingSubjectFolder={creatingSubjectOrigin === 'sidebar'}
+            creatingSubjectMode={creatingSubjectMode}
+            creatingVariantForFolderId={
+              creatingVariantOrigin === 'sidebar' ? creatingVariantForFolderId : null
+            }
+            subjectsData={liveSubjectsData}
+            selectedSubject={selectedSubject}
+            selectedComp={selectedComp}
+            onNavigate={navigateTo}
+            onToggleCollapse={() => setSidebarCollapsed((c) => !c)}
+            onChangeSidebarWidth={(nextW) => setSidebarWidth(nextW)}
+            onResizingSidebarChange={setIsResizingSidebar}
+            onCloseMobile={() => setMobileOpen(false)}
+            onToggleDarkMode={() => setDarkMode((d) => !d)}
+            onShowToast={showToast}
+            authUser={authUser}
+            onOpenAuth={() => setAuthModalOpen(true)}
+            onLogout={handleSignOut}
+            onToggleFolderExpanded={(fId) =>
+              setFolders((prev) =>
+                prev.map((f) => (f.id === fId ? { ...f, expanded: !f.expanded } : f))
+              )
+            }
+            onSelectFolderNode={(fId, vId) => {
+              setSelectedFolderId(fId);
+              setSelectedVariantId(vId);
+              setFolders((prev) =>
+                prev.map((f) => (f.id === fId ? { ...f, expanded: true } : f))
+              );
+              navigateTo('folders');
+            }}
+            onTriggerCreateSubject={handleTriggerCreateSubject}
+            onCommitCreateSubject={handleCommitCreateSubject}
+            onCancelCreateSubject={handleCancelCreateSubject}
+            onTriggerCreateVariant={handleTriggerCreateVariant}
+            onCommitCreateVariant={handleCommitCreateVariant}
+            onCancelCreateVariant={handleCancelCreateVariant}
+            onRenameSubject={handleRenameSubject}
+            onRenameVariant={handleRenameVariant}
+            onRequestDeleteSubject={(folder) =>
+              setDeleteConfirm({ type: 'subject', folder, variant: null })
+            }
+            onRequestDeleteVariant={(folder, variant) =>
+              setDeleteConfirm({ type: 'variant', folder, variant })
+            }
+            onSelectProgressSubject={(subj) => {
+              setSelectedSubject(subj);
+              setSelectedComp('Overall');
+              navigateTo('progress');
+            }}
+            onSelectProgressComp={(subj, comp) => {
+              setSelectedSubject(subj);
+              setSelectedComp(comp);
+              navigateTo('progress');
+            }}
+            onTriggerAnalyzeProgress={openAnalyzeFlow}
+          />
+        )}
 
         <div className="main-area">
-          <Topbar
-            title={topbarTitles[currentView] || 'SnapMark'}
-            board={board}
-            darkMode={darkMode}
-            displayName={displayName}
-            displayRole={displayRole}
-            initials={initials}
-            authUser={authUser}
-            onOpenMobileSidebar={() => setMobileOpen(true)}
-            onToggleDarkMode={() => setDarkMode((d) => !d)}
-            onOpenProfileSection={(section) => {
-              setProfileFocusSection(section);
-              navigateTo('profile');
-            }}
-            onOpenAuth={() => setAuthModalOpen(true)}
-            onSignOut={handleSignOut}
-            onShowToast={showToast}
-          />
+          {showSidebar && (
+            <button
+              type="button"
+              className="mobile-menu-btn floating-mobile-menu-btn"
+              onClick={() => setMobileOpen(true)}
+              aria-label="Open menu"
+            >
+              <svg
+                width="20"
+                height="20"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2.2"
+              >
+                <line x1="3" y1="6" x2="21" y2="6" />
+                <line x1="3" y1="12" x2="21" y2="12" />
+                <line x1="3" y1="18" x2="21" y2="18" />
+              </svg>
+            </button>
+          )}
 
-          <main className="view-container">
+          <button
+            type="button"
+            className="floating-theme-btn"
+            onClick={() => setDarkMode((d) => !d)}
+            title={darkMode ? 'Switch to Light Mode' : 'Switch to Dark Mode'}
+            aria-label={darkMode ? 'Switch to Light Mode' : 'Switch to Dark Mode'}
+          >
+            {darkMode ? '☀' : '☾'}
+          </button>
+
+          <main className={`view-container${currentView === 'welcome' ? ' welcome-view-container' : ''}`}>
+            {currentView === 'welcome' && (
+              <WelcomeView
+                authUser={authUser}
+                onStartFirstPaper={() => openGradeFlow('details')}
+                onGoToDashboard={() => navigateTo('home')}
+                onOpenAuth={() => setAuthModalOpen(true)}
+                onShowToast={showToast}
+              />
+            )}
+
             {currentView === 'home' && (
               <HomeView
                 displayName={displayName}
-                role={role}
                 history={history}
-                onStartScan={() => navigateTo('grader')}
+                onStartScan={() => openGradeFlow('details')}
                 onOpenHistoryItem={handleOpenHistoryItem}
+                onCreateSubjectFolder={() => handleTriggerCreateSubject('sidebar')}
+                onOpenProgress={() => navigateTo('progress')}
+              />
+            )}
+
+            {currentView === 'grade-flow' && (
+              <GraderView
+                mode={gradeFlowMode}
+                initialStep={gradeFlowInitialStep}
+                syllabus={syllabus}
+                qualification={qualification}
+                role={role}
+                folders={folders}
+                markingSchemes={markingSchemes}
+                activeMarkingScheme={
+                  markingSchemes.find((s) => s.id === activeMarkingSchemeId) || null
+                }
+                queuedPages={queuedPages}
+                msQueuedPages={msQueuedPages}
+                msVerifiedForPages={msVerifiedForPages}
+                paperDetails={paperDetails}
+                teacherStudentName={teacherStudentName}
+                isParsingMs={isParsingMs}
+                onBackToDashboard={() =>
+                  navigateTo(gradeFlowMode === 'analyze' ? 'progress' : 'home')
+                }
+                onAnalyzeTarget={({ subject: targetSubj, comp: targetComp }) => {
+                  if (targetSubj) {
+                    setPinnedProgressSubjects((prev) =>
+                      prev.includes(targetSubj) ? prev : [...prev, targetSubj]
+                    );
+                    setSelectedSubject(targetSubj);
+                    setSelectedComp(targetComp || 'Overall');
+                  }
+                  navigateTo('progress');
+                }}
+                onChangeSyllabusQualification={handleChangeSyllabusQualification}
+                onChangePaperDetails={(key, val) =>
+                  setPaperDetails((prev) => ({ ...prev, [key]: val }))
+                }
+                onSelectMarkingScheme={(schemeId) => setActiveMarkingSchemeId(schemeId)}
+                onChangeTargetFolder={(fId, vId) => {
+                  setSelectedFolderId(fId);
+                  setSelectedVariantId(vId);
+                }}
+                onChangeTeacherStudentName={setTeacherStudentName}
+                onAddFiles={handleAddFiles}
+                onAddWebcamPages={handleAddWebcamPages}
+                onMoveQueuedPage={handleMoveQueuedPage}
+                onRemoveQueuedPage={handleRemoveQueuedPage}
+                onClearQueuedPages={handleClearQueuedPages}
+                onAddMsFiles={handleAddMsFiles}
+                onAddMsWebcamPages={handleAddMsWebcamPages}
+                onRemoveMsPage={handleRemoveMsPage}
+                onClearMsPages={handleClearMsPages}
+                onParseMsPages={handleParseMsPages}
+                onOpenMsModal={(tab = 'library', file = null) =>
+                  setMsModalState({ isOpen: true, tab, file, draftScheme: null })
+                }
+                onStartScan={handleStartScan}
+                onTriggerCreateSubject={handleTriggerCreateSubject}
+                onTriggerCreateVariant={handleTriggerCreateVariant}
+                onShowToast={showToast}
               />
             )}
 
@@ -1183,40 +1930,17 @@ export default function SnapMarkApp() {
               <FoldersView
                 folders={folders}
                 history={history}
+                gradingQueue={gradingQueue}
                 selectedFolderId={selectedFolderId}
                 selectedVariantId={selectedVariantId}
-                creatingSubjectFolder={creatingSubjectOrigin === 'folders'}
-                creatingVariantForFolderId={
-                  creatingVariantOrigin === 'folders' ? creatingVariantForFolderId : null
-                }
-                onToggleFolderExpanded={(fId) =>
-                  setFolders((prev) =>
-                    prev.map((f) => (f.id === fId ? { ...f, expanded: !f.expanded } : f))
-                  )
-                }
                 onSelectFolderNode={(fId, vId) => {
                   setSelectedFolderId(fId);
                   setSelectedVariantId(vId);
+                  setFolders((prev) =>
+                    prev.map((f) => (f.id === fId ? { ...f, expanded: true } : f))
+                  );
                 }}
                 onTriggerCreateSubject={handleTriggerCreateSubject}
-                onCommitCreateSubject={handleCommitCreateSubject}
-                onCancelCreateSubject={handleCancelCreateSubject}
-                onTriggerCreateVariant={handleTriggerCreateVariant}
-                onCommitCreateVariant={handleCommitCreateVariant}
-                onCancelCreateVariant={handleCancelCreateVariant}
-                onDirectUploadToFolder={(files, fId, vId) => {
-                  setSelectedFolderId(fId);
-                  if (vId) setSelectedVariantId(vId);
-                  const folder = folders.find((f) => f.id === fId);
-                  const variant = folder?.variants.find((v) => v.id === vId);
-                  setPaperDetails((prev) => ({
-                    ...prev,
-                    subject: folder?.name || prev.subject,
-                    paper: variant?.name || prev.paper
-                  }));
-                  handleAddFiles(files);
-                  navigateTo('grader');
-                }}
                 onOpenGraderForFolder={(fId, vId) => {
                   setSelectedFolderId(fId);
                   if (vId) setSelectedVariantId(vId);
@@ -1227,59 +1951,10 @@ export default function SnapMarkApp() {
                     subject: folder?.name || prev.subject,
                     paper: variant?.name || prev.paper
                   }));
-                  navigateTo('grader');
+                  openGradeFlow(folder?.name && variant?.name ? 'upload' : 'details');
                 }}
                 onOpenHistoryItem={handleOpenHistoryItem}
-              />
-            )}
-
-            {currentView === 'grader' && (
-              <GraderView
-                role={role}
-                board={board}
-                folders={folders}
-                selectedFolderId={selectedFolderId}
-                selectedVariantId={selectedVariantId}
-                queuedPages={queuedPages}
-                paperDetails={paperDetails}
-                detectState={detectState}
-                activeMarkingScheme={
-                  markingSchemes.find((s) => s.id === activeMarkingSchemeId) || null
-                }
-                markingSchemesCount={markingSchemes.length}
-                teacherStudentName={teacherStudentName}
-                onChangeTargetFolder={(fId, vId) => {
-                  setSelectedFolderId(fId);
-                  setSelectedVariantId(vId);
-                }}
-                onChangeTeacherStudentName={setTeacherStudentName}
-                onAddFiles={handleAddFiles}
-                onAddWebcamPages={handleAddWebcamPages}
-                onMoveQueuedPage={handleMoveQueuedPage}
-                onReorderQueuedPages={handleReorderQueuedPages}
-                onRemoveQueuedPage={handleRemoveQueuedPage}
-                onClearQueuedPages={handleClearQueuedPages}
-                onChangePaperDetails={(key, val) =>
-                  setPaperDetails((prev) => ({ ...prev, [key]: val }))
-                }
-                onSyncFromPaperCode={(raw) => {
-                  const code = raw.trim().toUpperCase();
-                  let subject = paperDetails.subject;
-                  if (code.startsWith('WPH')) subject = 'Physics';
-                  if (code.startsWith('WMA')) subject = 'Mathematics';
-                  if (code.startsWith('WCH')) subject = 'Chemistry';
-                  if (code.startsWith('0478')) subject = 'Computer Science';
-                  setPaperDetails((prev) => ({ ...prev, paperCode: raw, subject }));
-                }}
-                onOpenMsModal={(tab = 'library', file = null) =>
-                  setMsModalState({ isOpen: true, tab, file })
-                }
-                onStartScan={handleStartScan}
-                onOpenBoardSettings={() => {
-                  setProfileFocusSection('grade');
-                  navigateTo('profile');
-                }}
-                onShowToast={showToast}
+                onOpenQueueItem={handleOpenQueueItem}
               />
             )}
 
@@ -1290,27 +1965,38 @@ export default function SnapMarkApp() {
                 scanProgress={scanProgress}
                 onResolveQuestion={handleResolveQuestion}
                 onNavigate={navigateTo}
+                onBack={() =>
+                  navigateTo(
+                    previousView && previousView !== 'grade-flow' ? previousView : 'home'
+                  )
+                }
+                onOpenGrader={() => openGradeFlow('details')}
               />
             )}
 
             {currentView === 'progress' && (
               <ProgressView
                 role={role}
+                syllabus={syllabus}
+                qualification={qualification}
+                markingSchemes={markingSchemes}
                 subjectsData={liveSubjectsData}
+                pinnedSubjects={pinnedProgressSubjects}
                 selectedSubject={selectedSubject}
                 selectedComp={selectedComp}
                 history={history}
                 classStudents={classStudents}
                 onSelectSubject={(subj) => {
                   setSelectedSubject(subj);
-                  setSelectedComp(getRealSubjectVariants(liveSubjectsData, subj)[0] || 'All');
+                  setSelectedComp('Overall');
                 }}
                 onSelectComp={(subj, comp) => {
                   setSelectedSubject(subj);
                   setSelectedComp(comp);
                 }}
                 onOpenHistoryItem={handleOpenHistoryItem}
-                onNavigateToGrader={() => navigateTo('grader')}
+                onNavigateToGrader={() => openGradeFlow('details')}
+                onTriggerAnalyze={openAnalyzeFlow}
               />
             )}
 
@@ -1353,6 +2039,9 @@ export default function SnapMarkApp() {
                 }}
                 onChangeBoard={async (nextBoard) => {
                   setBoard(nextBoard);
+                  const parsed = parseBoardToSelection(nextBoard);
+                  setSyllabus(parsed.syllabus);
+                  setQualification(parsed.qualification);
                   const supabase = authUser ? createSupabaseBrowserClient() : null;
                   if (supabase && authUser) {
                     try {
@@ -1366,9 +2055,7 @@ export default function SnapMarkApp() {
                 onSwitchRole={(nextRole) => {
                   setRole(nextRole);
                   showToast(
-                    `Switched to ${nextRole === 'teacher' ? 'Teacher' : 'Student'} account (${
-                      nextRole === 'teacher' ? 'Reed Richards' : studentName
-                    })`
+                    `Switched role to ${nextRole === 'teacher' ? 'Teacher' : 'Student'} (${studentName})`
                   );
                 }}
                 onOpenAuth={() => setAuthModalOpen(true)}
@@ -1386,6 +2073,7 @@ export default function SnapMarkApp() {
         onAuthSuccess={(user) => {
           setAuthUser(user);
           setAuthModalOpen(false);
+          setCurrentView((prev) => (prev === 'welcome' ? 'home' : prev));
           showToast('Signed in! Workspace synced.');
         }}
       />
@@ -1394,19 +2082,32 @@ export default function SnapMarkApp() {
         isOpen={msModalState.isOpen}
         initialTab={msModalState.tab}
         initialFile={msModalState.file}
+        initialDraftScheme={msModalState.draftScheme}
+        msPages={msQueuedPages}
+        canGradeNow={queuedPages.length > 0}
         schemes={markingSchemes}
         activeSchemeId={activeMarkingSchemeId}
         defaultBoard={board}
         defaultPaperDetails={paperDetails}
-        onClose={() => setMsModalState({ isOpen: false, tab: 'library', file: null })}
+        onClose={() =>
+          setMsModalState({ isOpen: false, tab: 'library', file: null, draftScheme: null })
+        }
+        onRemoveMsPage={handleRemoveMsPage}
+        onReparseMsPages={() => {
+          setMsModalState({ isOpen: false, tab: 'library', file: null, draftScheme: null });
+          handleParseMsPages();
+        }}
+        onProceedToGrade={(scheme) => {
+          handleStartScan(scheme);
+        }}
         onSelectScheme={(scheme) => {
           setActiveMarkingSchemeId(scheme.id);
           setPaperDetails((prev) => ({
             ...prev,
-            subject: scheme.subject || prev.subject,
-            year: scheme.year ? String(scheme.year) : prev.year,
-            term: scheme.term || prev.term,
-            paper: scheme.variant || scheme.paper_code || prev.paper,
+            subject: prev.subject || scheme.subject || '',
+            year: prev.year || (scheme.year ? String(scheme.year) : ''),
+            term: prev.term || scheme.term || '',
+            paper: prev.paper || scheme.variant || scheme.paper_code || '',
             paperCode: scheme.paper_code || prev.paperCode
           }));
           showToast(`Selected marking scheme: ${scheme.paper_code}`);
@@ -1417,12 +2118,13 @@ export default function SnapMarkApp() {
             ...prev.filter((s) => s.id !== savedScheme.id)
           ]);
           setActiveMarkingSchemeId(savedScheme.id);
+          setMsVerifiedForPages(true);
           setPaperDetails((prev) => ({
             ...prev,
-            subject: savedScheme.subject || prev.subject,
-            year: savedScheme.year ? String(savedScheme.year) : prev.year,
-            term: savedScheme.term || prev.term,
-            paper: savedScheme.variant || savedScheme.paper_code || prev.paper,
+            subject: prev.subject || savedScheme.subject || '',
+            year: prev.year || (savedScheme.year ? String(savedScheme.year) : ''),
+            term: prev.term || savedScheme.term || '',
+            paper: prev.paper || savedScheme.variant || savedScheme.paper_code || '',
             paperCode: savedScheme.paper_code || prev.paperCode
           }));
           if (persisted === 'local') {
@@ -1445,6 +2147,55 @@ export default function SnapMarkApp() {
           );
         }}
         onShowToast={showToast}
+      />
+
+      {deleteConfirm && (
+        <div className="auth-backdrop" onClick={() => setDeleteConfirm(null)}>
+          <div
+            className="delete-confirm-modal"
+            role="dialog"
+            aria-modal="true"
+            aria-label="Delete folder confirmation"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <h3 className="delete-confirm-title">Delete folder?</h3>
+            <p className="delete-confirm-body">
+              Are you sure you want to delete all the content in this folder?
+              <br />
+              <strong>
+                {deleteConfirm.type === 'variant'
+                  ? `${deleteConfirm.folder?.name} / ${deleteConfirm.variant?.name}`
+                  : deleteConfirm.folder?.name}
+              </strong>
+            </p>
+            <div className="delete-confirm-actions">
+              <button
+                type="button"
+                className="secondary-btn qbtn"
+                onClick={() => setDeleteConfirm(null)}
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                className="delete-confirm-btn"
+                onClick={handleConfirmDeleteFolder}
+              >
+                Delete
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      <GradingQueueWidget
+        queue={gradingQueue}
+        onOpenQueueItem={handleOpenQueueItem}
+        onClearCompleted={() =>
+          setGradingQueue((prev) =>
+            prev.filter((j) => j.status === 'scanning' || j.status === 'queued')
+          )
+        }
       />
 
       <div className={`toast${toastVisible ? ' show' : ''}`}>{toastMsg}</div>

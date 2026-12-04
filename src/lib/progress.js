@@ -26,21 +26,52 @@ export function formatShortDate(dateInput) {
   return d.toLocaleDateString('en-US', { month: 'short', day: '2-digit' });
 }
 
+export function isRawPaperCode(label = '') {
+  const s = String(label || '').trim();
+  if (!s) return false;
+  return (
+    /^W[A-Z]{1,3}\d{2}[A-Z]?$/i.test(s) ||
+    /^\d{4}\/\d{1,2}$/.test(s) ||
+    /^[0-9][A-Z]{2}\d[A-Z]?$/i.test(s)
+  );
+}
+
+export function normalizeVariantCode(raw = '') {
+  const s = String(raw || '').trim();
+  if (!s) return '';
+
+  const sciMatch = s.match(/^W(?:PH|CH|BI)1([1-6])$/i);
+  if (sciMatch) return `U${sciMatch[1]}`;
+
+  const pureMatch = s.match(/^WMA1([1-4])$/i);
+  if (pureMatch) return `P${pureMatch[1]}`;
+
+  const mechMatch = s.match(/^WME0([1-2])$/i);
+  if (mechMatch) return `M${mechMatch[1]}`;
+
+  const statMatch = s.match(/^WST0([1-2])$/i);
+  if (statMatch) return `S${statMatch[1]}`;
+
+  if (/^WDM11$/i.test(s)) return 'D1';
+
+  return s;
+}
+
 function resolveVariantLabel(item, folders = []) {
   if (item?.variant && String(item.variant).trim()) {
-    return String(item.variant).trim();
+    return normalizeVariantCode(String(item.variant).trim());
   }
   if (item?.variantId && Array.isArray(folders)) {
     for (const f of folders) {
       const hit = (f.variants || []).find((v) => v.id === item.variantId);
-      if (hit?.name) return hit.name;
+      if (hit?.name) return normalizeVariantCode(hit.name);
     }
   }
   const parts = String(item?.paperLabel || '')
     .split('/')
     .map((p) => p.trim())
     .filter(Boolean);
-  return parts.length > 0 ? parts[parts.length - 1] : 'General';
+  return parts.length > 0 ? normalizeVariantCode(parts[parts.length - 1]) : 'General';
 }
 
 function mergeChaptersInto(targetChapters = [], incomingChapters = []) {
@@ -117,7 +148,7 @@ export function buildLiveSubjectsData(
     .sort((a, b) => new Date(a.recorded_at || 0) - new Date(b.recorded_at || 0))
     .forEach((snap) => {
       const subj = String(snap.subject || 'General').trim();
-      const variant = String(snap.variant || 'General').trim();
+      const variant = normalizeVariantCode(String(snap.variant || 'General').trim());
       const chapters = Array.isArray(snap.chapter_mastery) ? snap.chapter_mastery : [];
       recordPoint(subj, variant, formatShortDate(snap.recorded_at), snap.percentage, chapters);
     });

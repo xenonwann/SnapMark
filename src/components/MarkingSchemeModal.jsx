@@ -8,6 +8,9 @@ export default function MarkingSchemeModal({
   isOpen,
   initialTab = 'library',
   initialFile = null,
+  initialDraftScheme = null,
+  msPages = [],
+  canGradeNow = false,
   schemes = [],
   activeSchemeId = null,
   defaultBoard = 'Edexcel IAL',
@@ -15,6 +18,9 @@ export default function MarkingSchemeModal({
   onClose,
   onSelectScheme,
   onSaveVerifiedScheme,
+  onRemoveMsPage,
+  onReparseMsPages,
+  onProceedToGrade,
   onShowToast
 }) {
   const [tab, setTab] = useState(initialTab);
@@ -88,7 +94,17 @@ export default function MarkingSchemeModal({
     setHintBoard(defaultBoard);
     setHintPaperCode(defaultPaperDetails?.paperCode || '');
 
-    if (initialFile && lastAutoFileRef.current !== initialFile) {
+    if (initialDraftScheme) {
+      const normalized = normalizeParsedScheme(initialDraftScheme, {
+        exam_board: initialDraftScheme.exam_board || defaultBoard,
+        is_verified: false,
+        source_type: 'custom_parsed'
+      });
+      setDraftScheme(normalized);
+      setRawJsonText(JSON.stringify(normalized, null, 2));
+      setJsonEditorOpen(false);
+      setTab('verify');
+    } else if (initialFile && lastAutoFileRef.current !== initialFile) {
       lastAutoFileRef.current = initialFile;
       setSelectedFile(initialFile);
       setTab('upload');
@@ -99,7 +115,7 @@ export default function MarkingSchemeModal({
       setDraftScheme(copy);
       setRawJsonText(JSON.stringify(copy, null, 2));
     }
-  }, [isOpen, initialTab, initialFile]);
+  }, [isOpen, initialTab, initialFile, initialDraftScheme]);
 
   if (!isOpen) return null;
 
@@ -131,7 +147,7 @@ export default function MarkingSchemeModal({
     }
   };
 
-  const handleVerifyAndSave = async () => {
+  const handleVerifyAndSave = async (shouldGradeAfter = false) => {
     if (!draftScheme) return;
     setSaveError('');
     const validation = validateMarkingScheme(draftScheme);
@@ -154,6 +170,9 @@ export default function MarkingSchemeModal({
 
       onSaveVerifiedScheme(payload.scheme, payload.persisted);
       onClose();
+      if (shouldGradeAfter && onProceedToGrade) {
+        onProceedToGrade(payload.scheme);
+      }
     } catch (err) {
       setSaveError(err?.message || 'Verification failed.');
     } finally {
@@ -288,9 +307,12 @@ export default function MarkingSchemeModal({
                       onClick={() => {
                         onSelectScheme(s);
                         onClose();
+                        if (canGradeNow && onProceedToGrade) {
+                          onProceedToGrade(s);
+                        }
                       }}
                     >
-                      {isActive ? 'Selected' : 'Use for Scan'}
+                      {canGradeNow ? 'Use & Grade →' : isActive ? 'Selected' : 'Use for Scan'}
                     </button>
                   </div>
                 </div>
@@ -404,6 +426,51 @@ export default function MarkingSchemeModal({
 
         {tab === 'verify' && draftScheme && (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+            {msPages.length > 0 && (
+              <div className="ms-pages-strip-box">
+                <div className="ms-pages-strip-head">
+                  <span>
+                    Uploaded Marking Scheme Pages ({msPages.length})
+                  </span>
+                  {onReparseMsPages && (
+                    <button
+                      type="button"
+                      className="mini-icon-btn"
+                      onClick={onReparseMsPages}
+                    >
+                      ↻ Re-extract pages
+                    </button>
+                  )}
+                </div>
+                <div className="ms-mini-pages-row">
+                  {msPages.map((pg, idx) => (
+                    <div key={pg.id} className="ms-mini-page-card">
+                      <span className="page-order-badge">P{idx + 1}</span>
+                      {onRemoveMsPage && (
+                        <button
+                          type="button"
+                          className="page-thumb-minus"
+                          title="Delete page"
+                          aria-label={`Remove page ${idx + 1}`}
+                          onClick={() => onRemoveMsPage(pg.id)}
+                        >
+                          &minus;
+                        </button>
+                      )}
+                      {pg.isImage && pg.previewUrl ? (
+                        <img src={pg.previewUrl} alt={pg.name} />
+                      ) : (
+                        <div className="ms-mini-pdf-fallback">📄 PDF</div>
+                      )}
+                      <div className="ms-mini-page-name" title={pg.name}>
+                        {pg.name}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+
             <div className="ms-meta-grid">
               <div className="form-group" style={{ marginBottom: 0 }}>
                 <label>Exam Board</label>
@@ -794,18 +861,28 @@ export default function MarkingSchemeModal({
               </div>
             )}
 
-            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10 }}>
+            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10, flexWrap: 'wrap' }}>
               <button type="button" className="secondary-btn qbtn" onClick={onClose}>
                 Cancel
               </button>
               <button
                 type="button"
-                className="primary-btn"
+                className={canGradeNow ? 'secondary-btn qbtn' : 'primary-btn'}
                 disabled={!validation.valid || saving}
-                onClick={handleVerifyAndSave}
+                onClick={() => handleVerifyAndSave(false)}
               >
-                {saving ? 'Saving...' : 'Verify & Use Marking Scheme'}
+                {saving ? 'Saving...' : 'Verify & Save to Library'}
               </button>
+              {canGradeNow && onProceedToGrade && (
+                <button
+                  type="button"
+                  className="primary-btn"
+                  disabled={!validation.valid || saving}
+                  onClick={() => handleVerifyAndSave(true)}
+                >
+                  {saving ? 'Saving...' : 'Verify, Save & Grade Paper →'}
+                </button>
+              )}
             </div>
           </div>
         )}

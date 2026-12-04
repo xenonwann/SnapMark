@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { EXAM_BOARDS } from '@/lib/mockData';
 import { createSupabaseBrowserClient } from '@/lib/supabase/client';
 import { getSupabaseConfig } from '@/lib/supabase/config';
@@ -11,7 +11,7 @@ export default function AuthModal({
   onClose,
   onAuthSuccess
 }) {
-  const [tab, setTab] = useState('signin');
+  const [tab, setTab] = useState('signup');
   const [fullName, setFullName] = useState('');
   const [examBoard, setExamBoard] = useState('Edexcel IAL');
   const [email, setEmail] = useState('');
@@ -19,6 +19,14 @@ export default function AuthModal({
   const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
   const [successMsg, setSuccessMsg] = useState('');
+
+  useEffect(() => {
+    if (isOpen) {
+      setTab('signup');
+      setErrorMsg('');
+      setSuccessMsg('');
+    }
+  }, [isOpen]);
 
   if (mode === 'modal' && !isOpen) return null;
 
