@@ -937,7 +937,6 @@ export const PREVERIFIED_SCHEMES = [
     ]
   },
 
-  [
   {
     id: 'ms-0450-12-2022-mar',
     exam_board: 'CIE IGCSE',
