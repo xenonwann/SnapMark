@@ -4531,8 +4531,8 @@ body.dark .ms-attached-bar {
   }
   .queue-widget {
     width: calc(100vw - 24px);
-    right: 32px;
-    top: 12px;
+    right: 66px;
+    top: 16px;
   }
 }
 
@@ -4633,11 +4633,11 @@ body.dark .ms-extracting-pill {
   color: var(--accent);
 }
 
-/* Floating Bottom-Right Grading Queue Widget (Frosted Glass) */
+/* Floating Top-Right Grading Queue Widget (Frosted Glass) */
 .queue-widget {
   position: fixed;
-  right: 47px;
-  top: 18px;
+  top: 16px;
+  right: 66px;
   z-index: 95;
   width: 318px;
   background: rgba(255, 255, 255, 0.72);
