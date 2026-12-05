@@ -4531,7 +4531,7 @@ body.dark .ms-attached-bar {
   }
   .queue-widget {
     width: calc(100vw - 24px);
-    right: 12px;
+    left: 12px;
     bottom: 12px;
   }
 }
