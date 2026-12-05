@@ -936,6 +936,649 @@ export const PREVERIFIED_SCHEMES = [
       }
     ]
   },
+
+  [
+  {
+    id: 'ms-0450-12-2022-mar',
+    exam_board: 'CIE IGCSE',
+    subject: 'Business Studies',
+    year: 2022,
+    term: 'March',
+    paper_code: '0450/12',
+    variant: 'P1',
+    total_marks: 80,
+    is_verified: true,
+    source_type: 'preverified',
+    questions: [
+      {
+        question_number: 1,
+        question_label: '1(a)',
+        title: 'Identify two reasons for globalisation',
+        topic: 'Globalisation',
+        max_marks: 2,
+        model_answer: 'Any two from: Free trade agreements / reduction in trade barriers; improved/cheaper transport links; improved communication networks/technology; expanding emerging markets; change in government economic policy; increased labour migration.',
+        marking_points: [
+          { code: 'K1', description: 'First valid reason for globalisation', marks: 1 },
+          { code: 'K1', description: 'Second valid reason for globalisation', marks: 1 }
+        ],
+        examiner_notes: 'Only award the first two responses given.'
+      },
+      {
+        question_number: 2,
+        question_label: '1(b)',
+        title: 'Define depreciation of an exchange rate',
+        topic: 'Exchange Rates',
+        max_marks: 2,
+        model_answer: 'When the value of a currency falls against another currency (so it buys less of another currency than before).',
+        marking_points: [
+          { code: 'K2', description: 'Full definition: currency value falls with respect to another currency (1 mark for partial definition e.g. currency is weaker/falling)', marks: 2 }
+        ],
+        examiner_notes: ''
+      },
+      {
+        question_number: 3,
+        question_label: '1(c)',
+        title: 'Outline one possible objective for Government and Employees of CXN',
+        topic: 'Stakeholders',
+        max_marks: 4,
+        model_answer: 'Government: Increase tax revenue [k] from the manufacture of bottles [app]. Employees: Increase pay/wages [k] for its 130 employees [app] or better/safe working conditions [k] when using flow production [app].',
+        marking_points: [
+          { code: 'K1', description: 'Relevant objective for Government (e.g. tax revenue, jobs, stay within law)', marks: 1 },
+          { code: 'App1', description: 'Relevant reference to CXN for Government (e.g. glass/bottles, 130 employees, 39 countries, flow production)', marks: 1 },
+          { code: 'K1', description: 'Relevant objective for Employees (e.g. pay, safe conditions, training, job security)', marks: 1 },
+          { code: 'App1', description: 'Relevant reference to CXN for Employees', marks: 1 }
+        ],
+        examiner_notes: 'Application words from stem must make sense in relation to the point made.'
+      },
+      {
+        question_number: 4,
+        question_label: '1(d)',
+        title: 'Explain one advantage and one disadvantage to CXN of using flow production',
+        topic: 'Methods of Production',
+        max_marks: 6,
+        model_answer: 'Advantage: High output / fast production [k] of bottles [app] so able to meet orders on time [an]. Disadvantage: Inflexible if demand changes [k] especially as they export to 39 countries [app] leading to high wastage [an].',
+        marking_points: [
+          { code: 'K1', description: 'Identify one advantage (e.g. high output, economies of scale, 24h continuous production, capital intensive)', marks: 1 },
+          { code: 'App1', description: 'Application to CXN for advantage', marks: 1 },
+          { code: 'An1', description: 'Explanation/analysis of advantage', marks: 1 },
+          { code: 'K1', description: 'Identify one disadvantage (e.g. inflexible, lower motivation, whole line stops if breakdown, high set-up costs)', marks: 1 },
+          { code: 'App1', description: 'Application to CXN for disadvantage', marks: 1 },
+          { code: 'An1', description: 'Explanation/analysis of disadvantage', marks: 1 }
+        ],
+        examiner_notes: 'Do not award vague points such as faster/cheaper on their own.'
+      },
+      {
+        question_number: 5,
+        question_label: '1(e)',
+        title: 'Evaluate whether renewable energy is the best way for a manufacturing business to contribute to sustainable development',
+        topic: 'Environmental & Ethical Issues',
+        max_marks: 6,
+        model_answer: 'Renewable energy has low energy bills [k] reducing expenses [an], but can be unreliable [k] causing production delays [an]. Developing environmentally friendly products [k] attracts new customers [eval] and encourages others to be greener [eval].',
+        marking_points: [
+          { code: 'K2', description: 'Up to 2 marks for identification of relevant points (renewable energy pros/cons or alternative methods)', marks: 2 },
+          { code: 'An2', description: 'Up to 2 marks for relevant development/analysis of points', marks: 2 },
+          { code: 'Eval2', description: 'Up to 2 marks for a justified decision', marks: 2 }
+        ],
+        examiner_notes: 'General question (no application marks). Do not award generic points like less pollution or lower carbon footprint.'
+      },
+      {
+        question_number: 6,
+        question_label: '2(a)',
+        title: 'Identify X and Y on a break-even chart',
+        topic: 'Break-even Analysis',
+        max_marks: 2,
+        model_answer: 'X: (Total) revenue / total value of sales; Y: Margin of safety',
+        marking_points: [
+          { code: 'K1', description: 'X: (Total) revenue / total value of sales', marks: 1 },
+          { code: 'K1', description: 'Y: Margin of safety', marks: 1 }
+        ],
+        examiner_notes: ''
+      },
+      {
+        question_number: 7,
+        question_label: '2(b)',
+        title: 'Define total cost',
+        topic: 'Costs & Scale of Production',
+        max_marks: 2,
+        model_answer: 'Fixed costs + (total) variable costs (all the variable and fixed costs of producing the total output).',
+        marking_points: [
+          { code: 'K2', description: 'Full definition: fixed costs and variable costs combined (1 mark for partial e.g. all costs added together)', marks: 2 }
+        ],
+        examiner_notes: ''
+      },
+      {
+        question_number: 8,
+        question_label: '2(c)',
+        title: 'Identify four factors a service business should consider when deciding on a suitable location',
+        topic: 'Location Decisions',
+        max_marks: 4,
+        model_answer: 'Any four from: Demand / market potential; accessibility for customers / parking / transport; availability/size of premises; rent/taxes/cost of site; nearness to competitors/other shops; availability/cost of labour; security; legal controls; infrastructure; owner preference.',
+        marking_points: [
+          { code: 'K1', description: 'First relevant factor', marks: 1 },
+          { code: 'K1', description: 'Second relevant factor', marks: 1 },
+          { code: 'K1', description: 'Third relevant factor', marks: 1 },
+          { code: 'K1', description: 'Fourth relevant factor', marks: 1 }
+        ],
+        examiner_notes: 'Only award first four responses. Do not award access to raw materials.'
+      },
+      {
+        question_number: 9,
+        question_label: '2(d)',
+        title: 'Explain two ways having a business plan could help Nancy',
+        topic: 'Enterprise & Business Plans',
+        max_marks: 6,
+        model_answer: '1. Help get a bank loan/finance [k] for her book shop [app] as lender can see business can repay [an]. 2. Provide targets/direction [k] for her new business [app] so she knows what to do to achieve aims [an].',
+        marking_points: [
+          { code: 'K2', description: 'Identify two relevant ways (1 mark each)', marks: 2 },
+          { code: 'App2', description: 'Two relevant references to Nancy\'s book shop / start-up / e-commerce / break-even (1 mark each)', marks: 2 },
+          { code: 'An2', description: 'Two relevant explanations (1 mark each)', marks: 2 }
+        ],
+        examiner_notes: ''
+      },
+      {
+        question_number: 10,
+        question_label: '2(e)',
+        title: 'Evaluate whether the threats of e-commerce are greater than the opportunities for a new business',
+        topic: 'E-commerce & Marketing',
+        max_marks: 6,
+        model_answer: 'Threat: Increased competition [k] forcing lower prices [an]. Opportunity: Larger potential global market [k] leading to higher revenue [an]. Opportunities are greater as wider market generates sales needed for a successful start [eval].',
+        marking_points: [
+          { code: 'K2', description: 'Up to 2 marks for identification of threats/opportunities', marks: 2 },
+          { code: 'An2', description: 'Up to 2 marks for development of points', marks: 2 },
+          { code: 'Eval2', description: 'Up to 2 marks for a justified decision', marks: 2 }
+        ],
+        examiner_notes: 'General question (no application marks). Points must focus on impact on the business, not customers.'
+      },
+      {
+        question_number: 11,
+        question_label: '3(a)',
+        title: 'State two stages of the business cycle',
+        topic: 'Economic Issues',
+        max_marks: 2,
+        model_answer: 'Any two from: Recession, Growth, Boom, Slump.',
+        marking_points: [
+          { code: 'K1', description: 'First valid stage', marks: 1 },
+          { code: 'K1', description: 'Second valid stage', marks: 1 }
+        ],
+        examiner_notes: 'Only award first two responses given.'
+      },
+      {
+        question_number: 12,
+        question_label: '3(b)',
+        title: 'Calculate D2G\'s gross profit margin',
+        topic: 'Analysis of Accounts',
+        max_marks: 2,
+        model_answer: '(12 000 / 20 000) * 100 = 60%',
+        marking_points: [
+          { code: 'M1', description: 'Correct method: (Gross profit / Revenue) * 100 or 12 000 / 20 000 * 100', marks: 1 },
+          { code: 'A1', description: 'Correct final answer: 60% (must include % sign)', marks: 1 }
+        ],
+        examiner_notes: 'Award 2 marks if 60% given with no working.'
+      },
+      {
+        question_number: 13,
+        question_label: '3(c)',
+        title: 'Outline, with reference to D2G, the difference between profit and cash',
+        topic: 'Cash Flow & Profit',
+        max_marks: 4,
+        model_answer: 'Cash is needed to pay day-to-day costs [k] such as fuel for the car [app], whereas profit is necessary for long-term survival [k] of his driving school [app].',
+        marking_points: [
+          { code: 'K1', description: 'Relevant knowledge of profit and/or cash', marks: 1 },
+          { code: 'K1', description: 'Clear understanding of the difference between profit and cash', marks: 1 },
+          { code: 'App2', description: 'Two relevant references to D2G (e.g. driving school, fuel, $2000 profit, $20000 revenue)', marks: 2 }
+        ],
+        examiner_notes: 'Must include a clear reference to the difference between cash and profit for 4 marks.'
+      },
+      {
+        question_number: 14,
+        question_label: '3(d)',
+        title: 'Explain two ways D2G might respond to an increase in competition',
+        topic: 'Marketing Strategy',
+        max_marks: 6,
+        model_answer: '1. Decrease prices [k] making it more affordable for customers [an] of his driving school [app]. 2. Improve customer relationships [k] to ensure loyalty [an] and maintain profit of $2000 [app].',
+        marking_points: [
+          { code: 'K2', description: 'Identify two ways (e.g. lower prices, increase advertising, improve customer relationships, new services, new markets)', marks: 2 },
+          { code: 'App2', description: 'Two relevant references to D2G (1 mark each)', marks: 2 },
+          { code: 'An2', description: 'Two relevant explanations (1 mark each)', marks: 2 }
+        ],
+        examiner_notes: ''
+      },
+      {
+        question_number: 15,
+        question_label: '3(e)',
+        title: 'Evaluate whether leasing is the best source of finance for a small business to use for a new vehicle',
+        topic: 'Sources of Finance',
+        max_marks: 6,
+        model_answer: 'Leasing avoids a large initial cash outlay [k] so vehicle is obtained quickly [an], whereas a bank loan incurs interest [k][an]. Leasing is best as a small business may struggle to get a bank loan [eval] and needs the vehicle to operate [eval].',
+        marking_points: [
+          { code: 'K2', description: 'Up to 2 marks for identification of points on leasing and/or other options (bank loan, retained profit)', marks: 2 },
+          { code: 'An2', description: 'Up to 2 marks for development of points', marks: 2 },
+          { code: 'Eval2', description: 'Up to 2 marks for justified decision', marks: 2 }
+        ],
+        examiner_notes: 'General question (no application marks).'
+      },
+      {
+        question_number: 16,
+        question_label: '4(a)',
+        title: 'Define delegation',
+        topic: 'Organisation & Management',
+        max_marks: 2,
+        model_answer: 'Giving a subordinate the authority to perform particular tasks (although the manager retains ultimate responsibility).',
+        marking_points: [
+          { code: 'K2', description: 'Full definition including authority to subordinate (1 mark for partial e.g. manager gives task to employee)', marks: 2 }
+        ],
+        examiner_notes: ''
+      },
+      {
+        question_number: 17,
+        question_label: '4(b)',
+        title: 'Identify two motivational theories',
+        topic: 'Motivating Employees',
+        max_marks: 2,
+        model_answer: 'Any two from: Taylor\'s (scientific management), Maslow\'s (Hierarchy of Needs), Herzberg\'s (two-factor theory).',
+        marking_points: [
+          { code: 'K1', description: 'First valid motivational theory', marks: 1 },
+          { code: 'K1', description: 'Second valid motivational theory', marks: 1 }
+        ],
+        examiner_notes: 'Only award first two responses given.'
+      },
+      {
+        question_number: 18,
+        question_label: '4(c)',
+        title: 'Outline two benefits to WTB of having part-time employees',
+        topic: 'Recruitment & Human Resources',
+        max_marks: 4,
+        model_answer: '1. Reduces labour costs when not working [k] to make breakfast cereal [app]. 2. More flexible hours of work [k] in the factory [app].',
+        marking_points: [
+          { code: 'K2', description: 'Identify two benefits (e.g. lower labour costs, flexible hours, cover busy times, wider skills, retain experienced staff)', marks: 2 },
+          { code: 'App2', description: 'Two relevant references to WTB (e.g. factory, 600 employees, breakfast cereal, expanding)', marks: 2 }
+        ],
+        examiner_notes: ''
+      },
+      {
+        question_number: 19,
+        question_label: '4(d)',
+        title: 'Explain two reasons why training might be important to WTB',
+        topic: 'Training',
+        max_marks: 6,
+        model_answer: '1. Improve efficiency/output [k] lowering average cost [an] in the factory [app]. 2. Fewer mistakes / better quality [k] from its 600 employees [app] lowering rework costs [an].',
+        marking_points: [
+          { code: 'K2', description: 'Identify two reasons (e.g. efficiency, skilled/flexible staff, fewer mistakes, motivation, fewer complaints, less supervision)', marks: 2 },
+          { code: 'App2', description: 'Two relevant references to WTB (1 mark each)', marks: 2 },
+          { code: 'An2', description: 'Two relevant explanations (1 mark each)', marks: 2 }
+        ],
+        examiner_notes: ''
+      },
+      {
+        question_number: 20,
+        question_label: '4(e)',
+        title: 'Evaluate whether a public limited company is a better form of business organisation for a growing business than a private limited company',
+        topic: 'Types of Business Organisation',
+        max_marks: 6,
+        model_answer: 'PLC has access to very large capital [k] to finance expansion [an], whereas Ltd controls who buys shares [k] reducing takeover risk [an]. PLC is better as a growing business needs large funds to avoid delaying expansion plans [eval].',
+        marking_points: [
+          { code: 'K2', description: 'Up to 2 marks for identification of points on PLC and/or Ltd', marks: 2 },
+          { code: 'An2', description: 'Up to 2 marks for development of points', marks: 2 },
+          { code: 'Eval2', description: 'Up to 2 marks for justified decision', marks: 2 }
+        ],
+        examiner_notes: 'General question. Do not credit features shared by both (limited liability, shareholders, incorporated, dividends, published accounts).'
+      }
+    ]
+  },
+
+  {
+    id: 'ms-0452-21-2025-may',
+    exam_board: 'CIE IGCSE',
+    subject: 'Accounting',
+    year: 2025,
+    term: 'May',
+    paper_code: '0452/21',
+    variant: 'P2',
+    total_marks: 100,
+    is_verified: true,
+    source_type: 'preverified',
+    questions: [
+      {
+        question_number: 1,
+        question_label: '1(a)',
+        title: 'Prepare opening Journal entry for Anika on 1 March 2025',
+        topic: 'Books of Prime Entry (Journal)',
+        max_marks: 4,
+        model_answer: 'Dr Premises $90 000, Motor vehicles $14 500, Inventory $3 625, Trade receivables - Kofi $3 000, Davia $2 140, Petty cash $86 (Total Dr $113 351). Cr Bank $1 080, Trade payables - Ado $1 925, Sam $210, Capital $110 136 (Total Cr $113 351). Narrative: Assets, liabilities and capital at this date.',
+        marking_points: [
+          { code: 'B1', description: 'All six asset debit entries correct', marks: 1 },
+          { code: 'B1', description: 'All three liability credit entries correct', marks: 1 },
+          { code: 'B1', description: 'Capital credit entry $110 136', marks: 1 },
+          { code: 'B1', description: 'Correct narrative (Assets, liabilities and capital at this date)', marks: 1 }
+        ],
+        examiner_notes: ''
+      },
+      {
+        question_number: 2,
+        question_label: '1(b)',
+        title: 'Prepare Anika\'s Petty Cash Book for March 2025',
+        topic: 'Petty Cash Book',
+        max_marks: 11,
+        model_answer: 'Receipts: Mar 1 Bal b/d $86, Bank $64 (Total $150). Payments: Mar 6 Petrol $30 (Motor), Mar 10 Computer paper $12 (Office), Mar 17 Sam $48 (Ledger), Mar 21 Postage $6 (Office), Mar 28 Car cleaning $8 (Motor). Totals: Paid $104, Motor $38, Office $18, Ledger $48. Mar 31 Bal c/d $46. Apr 1 Bal b/d $46, Bank $104.',
+        marking_points: [
+          { code: 'B1', description: 'Mar 1 Balance b/d $86', marks: 1 },
+          { code: 'B1', description: 'Mar 1 Bank $64 (imprest restoration)', marks: 1 },
+          { code: 'B1', description: 'Mar 6 Petrol $30 in Total paid & Motor expenses', marks: 1 },
+          { code: 'B1', description: 'Mar 10 Computer paper $12 in Total paid & Office expenses', marks: 1 },
+          { code: 'B1', description: 'Mar 17 Sam $48 in Total paid & Ledger accounts', marks: 1 },
+          { code: 'B1', description: 'Mar 21 Postage $6 in Total paid & Office expenses', marks: 1 },
+          { code: 'B1', description: 'Mar 28 Car cleaning $8 in Total paid & Motor expenses', marks: 1 },
+          { code: 'B1', description: 'Correct dates throughout', marks: 1 },
+          { code: 'B1', description: 'OF totalling of analysis columns ($38, $18, $48)', marks: 1 },
+          { code: 'B1', description: 'Apr 1 Balance b/d $46 (OF)', marks: 1 },
+          { code: 'B1', description: 'Apr 1 Bank $104 (OF)', marks: 1 }
+        ],
+        examiner_notes: 'Own figure (OF) rule applies to totals, balance b/d, and imprest restoration.'
+      },
+      {
+        question_number: 3,
+        question_label: '1(c)',
+        title: 'Prepare Sam\'s account in Anika\'s ledger for March 2025',
+        topic: 'Ledger Accounts',
+        max_marks: 5,
+        model_answer: 'Dr: Mar 17 Petty cash $48, Mar 25 Purchases returns $57, Mar 31 Bal c/d $219 (Total $324). Cr: Mar 1 Bal b/d $210, Mar 21 Purchases $114 (Total $324). Apr 1 Cr Bal b/d $219.',
+        marking_points: [
+          { code: 'B1', description: 'Cr Mar 1 Balance b/d $210', marks: 1 },
+          { code: 'B1', description: 'Dr Mar 17 Petty cash $48', marks: 1 },
+          { code: 'B1', description: 'Cr Mar 21 Purchases $114', marks: 1 },
+          { code: 'B1', description: 'Dr Mar 25 Purchases returns $57 (OF)', marks: 1 },
+          { code: 'B1', description: 'Cr Apr 1 Balance b/d $219 (OF)', marks: 1 }
+        ],
+        examiner_notes: ''
+      },
+      {
+        question_number: 4,
+        question_label: '2(a)',
+        title: 'Calculate total depreciation on delivery vehicle (reducing balance 20%)',
+        topic: 'Depreciation of Non-Current Assets',
+        max_marks: 3,
+        model_answer: '2021: $2 000; 2022: $1 600; 2023: $1 280. Total depreciation = 2 000 + 1 600 + 1 280 = $4 880.',
+        marking_points: [
+          { code: 'B1', description: '2021 ($2 000) and 2022 ($1 600) depreciation', marks: 1 },
+          { code: 'B1', description: '2023 depreciation ($1 280)', marks: 1 },
+          { code: 'B1', description: 'Total depreciation $4 880 (OF)', marks: 1 }
+        ],
+        examiner_notes: ''
+      },
+      {
+        question_number: 5,
+        question_label: '2(b)',
+        title: 'Prepare Mo\'s Disposal of motor vehicles account',
+        topic: 'Disposal of Non-Current Assets',
+        max_marks: 4,
+        model_answer: 'Dr: Mar 31 Motor vehicles $10 000. Cr: Mar 31 Provision for depreciation $4 880, Bank $2 900, Dec 31 Income statement $2 220 (Total $10 000).',
+        marking_points: [
+          { code: 'B1', description: 'Dr Mar 31 Motor vehicles $10 000', marks: 1 },
+          { code: 'B1', description: 'Cr Mar 31 Provision for depreciation $4 880 (OF)', marks: 1 },
+          { code: 'B1', description: 'Cr Mar 31 Bank $2 900', marks: 1 },
+          { code: 'B1', description: 'Cr Dec 31 Income statement $2 220 (OF)', marks: 1 }
+        ],
+        examiner_notes: ''
+      },
+      {
+        question_number: 6,
+        question_label: '2(c)',
+        title: 'Calculate capital expenditure cost of new vehicle',
+        topic: 'Capital & Revenue Expenditure',
+        max_marks: 2,
+        model_answer: 'Cost of vehicle $12 500 + Number plates $215 = $12 715.',
+        marking_points: [
+          { code: 'B1', description: 'Include number plates $215 with $12 500', marks: 1 },
+          { code: 'B1', description: 'Total $12 715 (OF)', marks: 1 }
+        ],
+        examiner_notes: ''
+      },
+      {
+        question_number: 7,
+        question_label: '2(d)',
+        title: 'Advise Mo on whether to open a shop (advantages, disadvantages, recommendation)',
+        topic: 'Decision Making',
+        max_marks: 5,
+        model_answer: 'Advantages: No motor/delivery costs; more time for other business aspects; may increase sales/profits; can sell vehicle. Disadvantages: Conversion costs; running costs; customers may prefer delivery; new van just purchased. Clear recommendation.',
+        marking_points: [
+          { code: 'B4', description: 'Advantages (max 3) and Disadvantages (max 3) combined up to max 4 marks', marks: 4 },
+          { code: 'B1', description: 'Clear recommendation', marks: 1 }
+        ],
+        examiner_notes: ''
+      },
+      {
+        question_number: 8,
+        question_label: '2(e)',
+        title: 'Prepare Mo\'s Rental income account for 2024',
+        topic: 'Other Payables & Receivables',
+        max_marks: 4,
+        model_answer: 'Dr: Jan 1 Bal b/d $160, Dec 31 Income statement $960 (Total $1 120). Cr: Mar 1 Bank $320, Sep 1 Bank $720, Dec 31 Bal c/d $80 (Total $1 120). 2025 Jan 1 Dr Bal b/d $80.',
+        marking_points: [
+          { code: 'B1', description: 'Dr Jan 1 Balance b/d $160', marks: 1 },
+          { code: 'B1', description: 'Dr Dec 31 Income statement $960 (12 x $80)', marks: 1 },
+          { code: 'B1', description: 'Cr Mar 1 Bank $320 and Sep 1 Bank $720', marks: 1 },
+          { code: 'B1', description: 'Dr 2025 Jan 1 Balance b/d $80 (OF)', marks: 1 }
+        ],
+        examiner_notes: ''
+      },
+      {
+        question_number: 9,
+        question_label: '2(f)(i)',
+        title: 'State one reason why Mo\'s gross profit margin is higher than Barry\'s',
+        topic: 'Accounting Ratios',
+        max_marks: 1,
+        model_answer: 'Any one: Sell different types of produce; Mo has a higher selling price; Mo\'s cost of sales is lower.',
+        marking_points: [
+          { code: 'B1', description: 'One valid reason', marks: 1 }
+        ],
+        examiner_notes: ''
+      },
+      {
+        question_number: 10,
+        question_label: '2(f)(ii)',
+        title: 'State one reason why Mo\'s profit margin is higher than Barry\'s',
+        topic: 'Accounting Ratios',
+        max_marks: 1,
+        model_answer: 'Any one: Barry pays rent whereas Mo does not; Mo controls expenses better; different accounting/depreciation methods.',
+        marking_points: [
+          { code: 'B1', description: 'One valid reason', marks: 1 }
+        ],
+        examiner_notes: ''
+      },
+      {
+        question_number: 11,
+        question_label: '3(a)',
+        title: 'Prepare journal entries to correct five accounting errors',
+        topic: 'Correction of Errors',
+        max_marks: 11,
+        model_answer: '1. Dr Discount allowed $38, Cr Suspense $38. 2. Dr Suspense $100, Cr Sales $100. 3. Dr Purchases $170, Cr Bank $170. 4. Dr Bank $90, Cr Bank charges $90. 5. Dr Insurance $210, Dr Suspense $210, Cr Bank $420.',
+        marking_points: [
+          { code: 'B2', description: 'Dr Discount allowed $38 (1), Cr Suspense $38 (1)', marks: 2 },
+          { code: 'B2', description: 'Dr Suspense $100 (1), Cr Sales $100 (1)', marks: 2 },
+          { code: 'B2', description: 'Dr Purchases $170 (1), Cr Bank $170 (1)', marks: 2 },
+          { code: 'B2', description: 'Dr Bank $90 (1), Cr Bank charges $90 (1)', marks: 2 },
+          { code: 'B3', description: 'Dr Insurance $210 (1), Dr Suspense $210 (1), Cr Bank $420 (1)', marks: 3 }
+        ],
+        examiner_notes: ''
+      },
+      {
+        question_number: 12,
+        question_label: '3(b)',
+        title: 'Prepare Nabil\'s Suspense account',
+        topic: 'Suspense Accounts',
+        max_marks: 4,
+        model_answer: 'Dr: Apr 30 Sales $100, Bank $210 (Total $310). Cr: Apr 30 Difference on trial balance $272, Discount allowed $38 (Total $310).',
+        marking_points: [
+          { code: 'B1', description: 'Dr Sales $100', marks: 1 },
+          { code: 'B1', description: 'Dr Bank $210', marks: 1 },
+          { code: 'B1', description: 'Cr Discount allowed $38', marks: 1 },
+          { code: 'B1', description: 'Cr Difference on trial balance $272', marks: 1 }
+        ],
+        examiner_notes: ''
+      },
+      {
+        question_number: 13,
+        question_label: '3(c)',
+        title: 'Calculate corrected cash at bank balance',
+        topic: 'Cash Book & Correction of Errors',
+        max_marks: 4,
+        model_answer: 'Original $935 + Bank charges $90 = $1 025; Less Purchases $170 and Insurance $420 ($590) = Corrected balance $435.',
+        marking_points: [
+          { code: 'B1', description: 'Add Bank charges $90', marks: 1 },
+          { code: 'B1', description: 'Less Purchases $170', marks: 1 },
+          { code: 'B1', description: 'Less Insurance $420', marks: 1 },
+          { code: 'B1', description: 'Corrected cash at bank balance $435 (OF)', marks: 1 }
+        ],
+        examiner_notes: ''
+      },
+      {
+        question_number: 14,
+        question_label: '3(d)',
+        title: 'State one purpose of a bank statement / bank reconciliation',
+        topic: 'Bank Reconciliation',
+        max_marks: 1,
+        model_answer: 'Any one: Compare customer records against bank records; check cash book bank balance; identify differences; discover errors/omissions; prepare bank reconciliation statement.',
+        marking_points: [
+          { code: 'B1', description: 'One valid purpose', marks: 1 }
+        ],
+        examiner_notes: ''
+      },
+      {
+        question_number: 15,
+        question_label: '4(a)',
+        title: 'Prepare H Limited\'s Statement of Changes in Equity for year ended 30 April 2025',
+        topic: 'Limited Companies',
+        max_marks: 4,
+        model_answer: 'Opening: Share cap $120 000, Gen res $20 000, Ret earn $33 635, Total $173 635. Profit +$26 700. Transfer to gen res: +$5 000 / ($5 000). Dividends paid: ($5 340). Closing: Share cap $120 000, Gen res $25 000, Ret earn $49 995, Total $194 995.',
+        marking_points: [
+          { code: 'B1', description: 'Profit for the year row ($26 700)', marks: 1 },
+          { code: 'B1', description: 'Transfer to general reserve row (+$5 000 / -$5 000)', marks: 1 },
+          { code: 'B1', description: 'Dividends paid row (-$5 340)', marks: 1 },
+          { code: 'B1', description: 'Closing balances row on 30 April 2025 ($120 000, $25 000, $49 995, $194 995) (OF)', marks: 1 }
+        ],
+        examiner_notes: ''
+      },
+      {
+        question_number: 16,
+        question_label: '4(b)',
+        title: 'Prepare H Limited\'s Statement of Financial Position as at 30 April 2025',
+        topic: 'Limited Companies',
+        max_marks: 7,
+        model_answer: 'Non-current assets: Fixtures $155 000 + Motor vehicles $16 875 = $171 875. Current assets: Inventory $28 120 + Net trade receivables $32 010 ($33 000 - $990) = $60 130. Total assets $232 005. Equity: $194 995. Non-current liabilities: 5% Debentures $5 000. Current liabilities: Trade payables $26 815 + Bank overdraft $5 195 = $32 010. Total Equity & Liabilities $232 005.',
+        marking_points: [
+          { code: 'B1', description: 'Total Non-current assets $171 875', marks: 1 },
+          { code: 'B1', description: 'Net Trade receivables $32 010 ($33 000 - $990)', marks: 1 },
+          { code: 'B1', description: 'Total Current assets $60 130 (OF)', marks: 1 },
+          { code: 'B1', description: 'Equity and Reserves section totalling $194 995 (OF)', marks: 1 },
+          { code: 'B1', description: 'Non-current liabilities: 5% Debentures $5 000', marks: 1 },
+          { code: 'B1', description: 'Current liabilities: Trade payables $26 815', marks: 1 },
+          { code: 'B1', description: 'Current liabilities: Bank overdraft $5 195', marks: 1 }
+        ],
+        examiner_notes: ''
+      },
+      {
+        question_number: 17,
+        question_label: '4(c)',
+        title: 'Explain what is meant by equity',
+        topic: 'Limited Companies',
+        max_marks: 1,
+        model_answer: 'Total funds provided by the owners of a business / difference between assets and liabilities of a business.',
+        marking_points: [
+          { code: 'B1', description: 'Valid definition of equity', marks: 1 }
+        ],
+        examiner_notes: ''
+      },
+      {
+        question_number: 18,
+        question_label: '4(d)',
+        title: 'Calculate Return on Capital Employed (ROCE) for H Limited',
+        topic: 'Accounting Ratios',
+        max_marks: 3,
+        model_answer: '((26 700 + 250) / (194 995 + 5 000)) * 100 = (26 950 / 199 995) * 100 = 13.48%',
+        marking_points: [
+          { code: 'B1', description: 'Numerator: Profit before interest $26 950 ($26 700 + $250 debenture interest)', marks: 1 },
+          { code: 'B1', description: 'Denominator: Capital employed $199 995 ($194 995 OF + $5 000)', marks: 1 },
+          { code: 'B1', description: 'Final answer 13.48% (OF)', marks: 1 }
+        ],
+        examiner_notes: ''
+      },
+      {
+        question_number: 19,
+        question_label: '4(e)',
+        title: 'Advise H Limited on whether to issue debentures',
+        topic: 'Limited Companies & Finance',
+        max_marks: 5,
+        model_answer: 'For: No liability once repaid; no dilution of shareholders\' control/voting; low existing loans; funds obtained quickly. Against: Fixed annual interest reduces profit and must be paid even in loss; may be secured on assets; must be repaid; existing debenture commitment. Recommendation.',
+        marking_points: [
+          { code: 'B4', description: 'Points for (max 2) and Points against (max 2) combined up to max 4 marks', marks: 4 },
+          { code: 'B1', description: 'Clear recommendation', marks: 1 }
+        ],
+        examiner_notes: ''
+      },
+      {
+        question_number: 20,
+        question_label: '5(a)',
+        title: 'Prepare Grace\'s Manufacturing Account for year ended 31 March 2025',
+        topic: 'Manufacturing Accounts',
+        max_marks: 10,
+        model_answer: 'Cost of material consumed $72 335 + Direct wages $29 175 = Prime cost $101 510. Factory overheads: Supervisor $26 000, Power $15 435, Rent & ins $7 800, Depn $23 040 (Total $72 275) => $173 785. Add opening WIP $13 820, Less closing WIP $14 390 => Cost of production $173 215.',
+        marking_points: [
+          { code: 'B1', description: 'Cost of material consumed $72 335', marks: 1 },
+          { code: 'B1', description: 'Direct wages $29 175', marks: 1 },
+          { code: 'B1', description: 'Prime cost $101 510 (OF)', marks: 1 },
+          { code: 'B1', description: 'Wages of factory supervisor $26 000 ($24 000 + $2 000)', marks: 1 },
+          { code: 'B1', description: 'Factory power $15 435 ($14 120 + $1 315)', marks: 1 },
+          { code: 'B1', description: 'Rent and insurance $7 800 ($12 000 x 65%)', marks: 1 },
+          { code: 'B1', description: 'Depreciation of factory equipment $23 040 (($180 000 - $64 800) x 20%)', marks: 1 },
+          { code: 'B1', description: 'Subtotal before WIP $173 785 (OF)', marks: 1 },
+          { code: 'B1', description: 'Both opening ($13 820) and closing ($14 390) work-in-progress adjusted correctly', marks: 1 },
+          { code: 'B1', description: 'Cost of production $173 215 (OF)', marks: 1 }
+        ],
+        examiner_notes: ''
+      },
+      {
+        question_number: 21,
+        question_label: '5(b)',
+        title: 'Calculate value of closing inventory of finished goods',
+        topic: 'Valuation of Inventory',
+        max_marks: 4,
+        model_answer: '237 units x $14 (cost) = $3 318; 3 units x $13 (NRV) = $39; 15 units x $14 (cost < NRV $25.60) = $210. Total = $3 567.',
+        marking_points: [
+          { code: 'B1', description: '237 x $14 = $3 318', marks: 1 },
+          { code: 'B1', description: '3 x $13 = $39', marks: 1 },
+          { code: 'B1', description: '15 x $14 = $210', marks: 1 },
+          { code: 'B1', description: 'Total inventory value $3 567 (OF)', marks: 1 }
+        ],
+        examiner_notes: ''
+      },
+      {
+        question_number: 22,
+        question_label: '5(c)',
+        title: 'Explain the historic cost principle',
+        topic: 'Accounting Principles',
+        max_marks: 1,
+        model_answer: 'All assets and expenses are recorded at their actual/original cost.',
+        marking_points: [
+          { code: 'B1', description: 'Valid explanation of historic cost principle', marks: 1 }
+        ],
+        examiner_notes: ''
+      },
+      {
+        question_number: 23,
+        question_label: '5(d)',
+        title: 'Advise Grace on whether to produce handbags herself',
+        topic: 'Decision Making',
+        max_marks: 5,
+        model_answer: 'For: Not dependent on suppliers for price, quality, or reliability; potential for higher sales/profit. Against: New equipment needed; may be cheaper to buy; inferior quality risk; may not meet demand; extra space/staff/costs needed. Recommendation.',
+        marking_points: [
+          { code: 'B4', description: 'Points for (max 3) and Points against (max 3) combined up to max 4 marks', marks: 4 },
+          { code: 'B1', description: 'Clear recommendation', marks: 1 }
+        ],
+        examiner_notes: ''
+        }
+      ]
+    }
+    
 ];
 
 function toInt(val, fallback = 0) {
