@@ -4532,11 +4532,9 @@ body.dark .ms-attached-bar {
   }
 
   .queue-widget {
-    width: min(320px, calc(100vw - 32px));
-    max-width: calc(100vw - 32px);
-    right: 16px;
-    top: 12px;
-    padding: 12px;
+    width: min(420px, calc(100vw - 132px));
+    right: 66px;
+    top: 16px;
     box-sizing: border-box;
   }
 }
