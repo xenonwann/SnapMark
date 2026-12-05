@@ -582,7 +582,360 @@ export const PREVERIFIED_SCHEMES = [
         examiner_notes: 'Award AO2 (0-9) and AO3 (0-6) best-fit bands.'
       }
     ]
-  }
+  },
+  {
+  "id": "ms-wma11-01-2019-may",
+  "exam_board": "Edexcel IAL",
+  "subject": "Mathematics",
+  "year": 2019,
+  "term": "May",
+  "paper_code": "WMA11/01",
+  "variant": "P1",
+  "total_marks": 75,
+  "is_verified": true,
+  "source_type": "preverified",
+  "questions": [
+    {
+      "question_number": 1,
+      "question_label": "1(a)",
+      "title": "Differentiate y = (1/8)x^3 - 24/sqrt(x) + 1",
+      "topic": "Differentiation",
+      "max_marks": 3,
+      "model_answer": "dy/dx = (3/8)x^2 + 12x^(-3/2)",
+      "marking_points": [
+        { "code": "M1", "description": "Rewrite -24/sqrt(x) as -24x^(-1/2) and attempt differentiation (x^n -> x^(n-1))", "marks": 1 },
+        { "code": "A1", "description": "Either (3/8)x^2 or +12x^(-3/2) correct", "marks": 1 },
+        { "code": "A1", "description": "Fully correct simplified expression (3/8)x^2 + 12x^(-3/2)", "marks": 1 }
+      ],
+      "examiner_notes": ""
+    },
+    {
+      "question_number": 2,
+      "question_label": "1(b)",
+      "title": "Find the equation of the tangent to C at P(4, -3)",
+      "topic": "Differentiation",
+      "max_marks": 3,
+      "model_answer": "y = (15/2)x - 33",
+      "marking_points": [
+        { "code": "M1", "description": "Substitute x = 4 into dy/dx to find gradient m = 15/2", "marks": 1 },
+        { "code": "M1", "description": "Use y - (-3) = m(x - 4) with numerical gradient", "marks": 1 },
+        { "code": "A1", "description": "y = (15/2)x - 33 (m = 15/2, c = -33)", "marks": 1 }
+      ],
+      "examiner_notes": ""
+    },
+    {
+      "question_number": 3,
+      "question_label": "2(a)",
+      "title": "Rationalise the denominator of 1 / (4 - 2*sqrt(2))",
+      "topic": "Surds & Indices",
+      "max_marks": 2,
+      "model_answer": "1/2 + (1/4)sqrt(2)",
+      "marking_points": [
+        { "code": "M1", "description": "Multiply numerator and denominator by (4 + 2*sqrt(2))", "marks": 1 },
+        { "code": "A1", "description": "Simplify to 1/2 + (1/4)sqrt(2)", "marks": 1 }
+      ],
+      "examiner_notes": "Must show each stage of working."
+    },
+    {
+      "question_number": 4,
+      "question_label": "2(b)",
+      "title": "Solve 4x = 2*sqrt(2)x + 20*sqrt(2)",
+      "topic": "Surds & Indices",
+      "max_marks": 3,
+      "model_answer": "x = 10 + 10*sqrt(2)",
+      "marking_points": [
+        { "code": "M1", "description": "Collect x terms: x(4 - 2*sqrt(2)) = 20*sqrt(2)", "marks": 1 },
+        { "code": "M1", "description": "Use part (a) or rationalise: x = 20*sqrt(2) * (1/2 + (1/4)sqrt(2))", "marks": 1 },
+        { "code": "A1", "description": "x = 10 + 10*sqrt(2)", "marks": 1 }
+      ],
+      "examiner_notes": ""
+    },
+    {
+      "question_number": 5,
+      "question_label": "3(a)",
+      "title": "Show that x > 1.5 given perimeter of garden > 29 m",
+      "topic": "Inequalities",
+      "max_marks": 3,
+      "model_answer": "2(5x) + 2(6x - 2) > 29 => 22x - 4 > 29 => 22x > 33 => x > 1.5",
+      "marking_points": [
+        { "code": "M1", "description": "Expression for perimeter summing all six edges: 2(5x) + 2(6x - 2)", "marks": 1 },
+        { "code": "A1", "description": "Correct simplified inequality 22x - 4 > 29", "marks": 1 },
+        { "code": "A1", "description": "Show x > 1.5 with no errors", "marks": 1 }
+      ],
+      "examiner_notes": ""
+    },
+    {
+      "question_number": 6,
+      "question_label": "3(b)",
+      "title": "Form and solve a quadratic inequality given area < 72 m^2",
+      "topic": "Inequalities",
+      "max_marks": 5,
+      "model_answer": "22x^2 - 8x < 72 => 11x^2 - 4x - 36 < 0 => (11x + 18)(x - 2) < 0 => -18/11 < x < 2",
+      "marking_points": [
+        { "code": "M1", "description": "Form expression for area: 3x(6x - 2) + 2x(2x - 1) or equivalent", "marks": 1 },
+        { "code": "A1", "description": "Correct quadratic inequality 11x^2 - 4x - 36 < 0 (or 22x^2 - 8x - 72 < 0)", "marks": 1 },
+        { "code": "M1", "description": "Attempt to solve quadratic equation to find critical values", "marks": 1 },
+        { "code": "A1", "description": "Critical values x = -18/11 and x = 2", "marks": 1 },
+        { "code": "A1", "description": "Correct region -18/11 < x < 2", "marks": 1 }
+      ],
+      "examiner_notes": ""
+    },
+    {
+      "question_number": 7,
+      "question_label": "3(c)",
+      "title": "State the range of possible values of x",
+      "topic": "Inequalities",
+      "max_marks": 1,
+      "model_answer": "1.5 < x < 2",
+      "marking_points": [
+        { "code": "B1", "description": "1.5 < x < 2", "marks": 1 }
+      ],
+      "examiner_notes": ""
+    },
+    {
+      "question_number": 8,
+      "question_label": "4",
+      "title": "Find the indefinite integral of (4x^2 + 1) / (2*sqrt(x))",
+      "topic": "Integration",
+      "max_marks": 5,
+      "model_answer": "(4/5)x^(5/2) + x^(1/2) + c",
+      "marking_points": [
+        { "code": "M1", "description": "Split fraction into powers of x: 2x^(3/2) + (1/2)x^(-1/2)", "marks": 1 },
+        { "code": "A1", "description": "Both terms correct before integration", "marks": 1 },
+        { "code": "M1", "description": "Attempt to integrate (increase powers by 1)", "marks": 1 },
+        { "code": "A1", "description": "One integrated term correct", "marks": 1 },
+        { "code": "A1", "description": "Fully correct answer (4/5)x^(5/2) + sqrt(x) + c including + c", "marks": 1 }
+      ],
+      "examiner_notes": ""
+    },
+    {
+      "question_number": 9,
+      "question_label": "5(a)",
+      "title": "Find all real solutions of 2x^3 + 3x^2 - 35x = 0",
+      "topic": "Algebra & Quadratics",
+      "max_marks": 3,
+      "model_answer": "x = 0, x = 7/2, x = -5",
+      "marking_points": [
+        { "code": "M1", "description": "Factor out x: x(2x^2 + 3x - 35) = 0", "marks": 1 },
+        { "code": "M1", "description": "Factorise quadratic: x(2x - 7)(x + 5) = 0", "marks": 1 },
+        { "code": "A1", "description": "x = 0, 7/2, -5", "marks": 1 }
+      ],
+      "examiner_notes": ""
+    },
+    {
+      "question_number": 10,
+      "question_label": "5(b)",
+      "title": "Find all real solutions of 2(y - 5)^6 + 3(y - 5)^4 - 35(y - 5)^2 = 0",
+      "topic": "Algebra & Quadratics",
+      "max_marks": 4,
+      "model_answer": "y = 5, y = 5 + sqrt(7/2), y = 5 - sqrt(7/2)",
+      "marking_points": [
+        { "code": "M1", "description": "Recognise substitution x = (y - 5)^2", "marks": 1 },
+        { "code": "B1", "description": "(y - 5)^2 = 0 => y = 5", "marks": 1 },
+        { "code": "M1", "description": "(y - 5)^2 = 7/2 => y = 5 +/- sqrt(7/2)", "marks": 1 },
+        { "code": "A1", "description": "All three real solutions y = 5, 5 + sqrt(7/2), 5 - sqrt(7/2) and rejecting (y - 5)^2 = -5", "marks": 1 }
+      ],
+      "examiner_notes": "Reject (y - 5)^2 = -5 as there are no real solutions."
+    },
+    {
+      "question_number": 11,
+      "question_label": "6(a)",
+      "title": "Find c such that y = 4x + c meets y = x(x - 3) at only one point",
+      "topic": "Quadratics & Discriminant",
+      "max_marks": 4,
+      "model_answer": "c = -49/4",
+      "marking_points": [
+        { "code": "M1", "description": "Equate line and curve: x(x - 3) = 4x + c", "marks": 1 },
+        { "code": "A1", "description": "Form quadratic x^2 - 7x - c = 0", "marks": 1 },
+        { "code": "M1", "description": "Set discriminant b^2 - 4ac = 0: (-7)^2 - 4(1)(-c) = 0", "marks": 1 },
+        { "code": "A1", "description": "c = -49/4", "marks": 1 }
+      ],
+      "examiner_notes": ""
+    },
+    {
+      "question_number": 12,
+      "question_label": "6(b)",
+      "title": "Find the coordinates of the point of intersection",
+      "topic": "Quadratics & Discriminant",
+      "max_marks": 3,
+      "model_answer": "(7/2, 7/4)",
+      "marking_points": [
+        { "code": "M1", "description": "Substitute c = -49/4 into quadratic and solve: (2x - 7)^2 = 0", "marks": 1 },
+        { "code": "A1", "description": "x = 7/2", "marks": 1 },
+        { "code": "A1", "description": "y = 7/4, giving coordinates (7/2, 7/4)", "marks": 1 }
+      ],
+      "examiner_notes": ""
+    },
+    {
+      "question_number": 13,
+      "question_label": "7(a)",
+      "title": "Find the area of the sector ABCOA to 1 decimal place",
+      "topic": "Radian Measure",
+      "max_marks": 3,
+      "model_answer": "100.5 cm^2",
+      "marking_points": [
+        { "code": "M1", "description": "Find reflex angle 2*pi - 0.7 or subtract minor sector (1/2)(6^2)(0.7) from 36*pi", "marks": 1 },
+        { "code": "M1", "description": "Calculate area = 36*pi - 12.6", "marks": 1 },
+        { "code": "A1", "description": "100.5 cm^2", "marks": 1 }
+      ],
+      "examiner_notes": ""
+    },
+    {
+      "question_number": 14,
+      "question_label": "7(b)",
+      "title": "Find the obtuse angle ADO to 3 decimal places",
+      "topic": "Trigonometry",
+      "max_marks": 3,
+      "model_answer": "2.258 rad",
+      "marking_points": [
+        { "code": "M1", "description": "Apply sine rule: sin(ADO)/6 = sin(0.7)/5", "marks": 1 },
+        { "code": "M1", "description": "Find acute angle arcsin(6*sin(0.7)/5) = 0.88365... and subtract from pi", "marks": 1 },
+        { "code": "A1", "description": "2.258 radians", "marks": 1 }
+      ],
+      "examiner_notes": ""
+    },
+    {
+      "question_number": 15,
+      "question_label": "7(c)",
+      "title": "Find the perimeter of shape ABCDA to 1 decimal place",
+      "topic": "Radian Measure & Trigonometry",
+      "max_marks": 4,
+      "model_answer": "43.1 cm",
+      "marking_points": [
+        { "code": "B1", "description": "Arc length ABC = 6(2*pi - 0.7) = 33.499... cm", "marks": 1 },
+        { "code": "M1", "description": "Find angle OAD = pi - 0.7 - 2.258 = 0.1836 rad and use sine/cosine rule for OD = 1.417 cm", "marks": 1 },
+        { "code": "M1", "description": "Find CD = 6 - 1.417 = 4.583 cm and sum arc ABC + CD + AD", "marks": 1 },
+        { "code": "A1", "description": "43.1 cm", "marks": 1 }
+      ],
+      "examiner_notes": ""
+    },
+    {
+      "question_number": 16,
+      "question_label": "8(a)",
+      "title": "Find the equation of the normal to C at P(4, 1) in the form ax + by + c = 0",
+      "topic": "Differentiation",
+      "max_marks": 4,
+      "model_answer": "6x + 35y - 59 = 0",
+      "marking_points": [
+        { "code": "M1", "description": "Substitute x = 4 into f'(x) to find tangent gradient 35/6", "marks": 1 },
+        { "code": "M1", "description": "Use negative reciprocal for normal gradient: m_normal = -6/35", "marks": 1 },
+        { "code": "M1", "description": "Form line equation y - 1 = (-6/35)(x - 4)", "marks": 1 },
+        { "code": "A1", "description": "6x + 35y - 59 = 0 (a = 6, b = 35, c = -59)", "marks": 1 }
+      ],
+      "examiner_notes": ""
+    },
+    {
+      "question_number": 17,
+      "question_label": "8(b)",
+      "title": "Find f(x) given f'(x) and P(4, 1)",
+      "topic": "Integration",
+      "max_marks": 5,
+      "model_answer": "f(x) = (8/3)x^(3/2) - 2x + 8/(3x) - 13",
+      "marking_points": [
+        { "code": "M1", "description": "Attempt to integrate f'(x) = 4x^(1/2) - 2 - (8/3)x^(-2)", "marks": 1 },
+        { "code": "A1", "description": "Two terms integrated correctly", "marks": 1 },
+        { "code": "A1", "description": "All three terms integrated correctly: (8/3)x^(3/2) - 2x + (8/3)x^(-1) + c", "marks": 1 },
+        { "code": "M1", "description": "Substitute (4, 1) to find constant c", "marks": 1 },
+        { "code": "A1", "description": "f(x) = (8/3)x^(3/2) - 2x + 8/(3x) - 13", "marks": 1 }
+      ],
+      "examiner_notes": ""
+    },
+    {
+      "question_number": 18,
+      "question_label": "9(a)",
+      "title": "State coordinates of minimum point on y = 4*sin(theta) for 0 <= theta <= 360",
+      "topic": "Trigonometric Graphs & Transformations",
+      "max_marks": 2,
+      "model_answer": "(270°, -4)",
+      "marking_points": [
+        { "code": "B1", "description": "theta = 270°", "marks": 1 },
+        { "code": "B1", "description": "y = -4", "marks": 1 }
+      ],
+      "examiner_notes": ""
+    },
+    {
+      "question_number": 19,
+      "question_label": "9(b)",
+      "title": "Sketch and label y = 1 + sin(theta) and y = tan(theta) for 0 <= theta <= 360",
+      "topic": "Trigonometric Graphs & Transformations",
+      "max_marks": 2,
+      "model_answer": "y = 1 + sin(theta) translated 1 unit up through (0,1), (90,2), (180,1), (270,0), (360,1); y = tan(theta) with asymptotes at 90° and 270° passing through (0,0), (180,0), (360,0)",
+      "marking_points": [
+        { "code": "B1", "description": "Correct sketch and label of y = 1 + sin(theta)", "marks": 1 },
+        { "code": "B1", "description": "Correct sketch and label of y = tan(theta)", "marks": 1 }
+      ],
+      "examiner_notes": ""
+    },
+    {
+      "question_number": 20,
+      "question_label": "9(c)",
+      "title": "Find number of solutions to tan(theta) = 1 + sin(theta) in given intervals",
+      "topic": "Trigonometric Graphs & Transformations",
+      "max_marks": 3,
+      "model_answer": "(i) 12 solutions; (ii) 11 solutions",
+      "marking_points": [
+        { "code": "B1", "description": "(i) 12 solutions (2 solutions per 360° cycle x 6 cycles)", "marks": 1 },
+        { "code": "M1", "description": "(ii) Attempt 5 cycles x 2 + 1 solution in [1800°, 1980°]", "marks": 1 },
+        { "code": "A1", "description": "(ii) 11 solutions", "marks": 1 }
+      ],
+      "examiner_notes": ""
+    },
+    {
+      "question_number": 21,
+      "question_label": "10(a)",
+      "title": "State coordinates of point P where y = (x - 4)(2x + 1)^2 touches the x-axis",
+      "topic": "Curve Sketching",
+      "max_marks": 1,
+      "model_answer": "(-1/2, 0)",
+      "marking_points": [
+        { "code": "B1", "description": "P(-1/2, 0)", "marks": 1 }
+      ],
+      "examiner_notes": ""
+    },
+    {
+      "question_number": 22,
+      "question_label": "10(b)",
+      "title": "Find f'(x) for f(x) = (x - 4)(2x + 1)^2",
+      "topic": "Differentiation",
+      "max_marks": 4,
+      "model_answer": "f'(x) = 12x^2 - 24x - 15",
+      "marking_points": [
+        { "code": "M1", "description": "Expand (x - 4)(4x^2 + 4x + 1)", "marks": 1 },
+        { "code": "A1", "description": "Correct cubic 4x^3 - 12x^2 - 15x - 4", "marks": 1 },
+        { "code": "M1", "description": "Differentiate term by term", "marks": 1 },
+        { "code": "A1", "description": "f'(x) = 12x^2 - 24x - 15", "marks": 1 }
+      ],
+      "examiner_notes": ""
+    },
+    {
+      "question_number": 23,
+      "question_label": "10(c)",
+      "title": "Show that the tangent at x = 5/2 has equation y = k and find k",
+      "topic": "Differentiation",
+      "max_marks": 3,
+      "model_answer": "f'(5/2) = 0; y = -54 (k = -54)",
+      "marking_points": [
+        { "code": "M1", "description": "Substitute x = 5/2 into f'(x) and show f'(5/2) = 0", "marks": 1 },
+        { "code": "M1", "description": "Substitute x = 5/2 into f(x): (5/2 - 4)(2(5/2) + 1)^2", "marks": 1 },
+        { "code": "A1", "description": "y = -54", "marks": 1 }
+      ],
+      "examiner_notes": ""
+    },
+    {
+      "question_number": 24,
+      "question_label": "10(d)",
+      "title": "State possible values of a if y = f(x + a) passes through the origin",
+      "topic": "Graph Transformations",
+      "max_marks": 2,
+      "model_answer": "a = -1/2, a = 4",
+      "marking_points": [
+        { "code": "B1", "description": "a = -1/2", "marks": 1 },
+        { "code": "B1", "description": "a = 4", "marks": 1 }
+      ],
+      "examiner_notes": "f(0 + a) = 0 gives the x-intercepts of y = f(x)."
+      }
+    ]
+  },
 ];
 
 function toInt(val, fallback = 0) {
