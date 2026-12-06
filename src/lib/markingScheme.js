@@ -1682,7 +1682,166 @@ export const PREVERIFIED_SCHEMES = [
       { question_number: 35, question_label: '35', title: 'Multiple Choice Question 35', topic: 'Multiple Choice', max_marks: 1, model_answer: 'C', marking_points: [{ code: 'B1', description: 'C', marks: 1 }], examiner_notes: '' }
     ]
   }
-    
+
+  {
+    id: 'ms-wma01-2026-may',
+    exam_board: 'Edexcel IAL',
+    subject: 'Mathematics',
+    year: 2026,
+    term: 'May',
+    paper_code: 'WMA01',
+    variant: 'P1',
+    total_marks: 20,
+    is_verified: true,
+    source_type: 'preverified',
+    questions: [
+      {
+        question_number: 1,
+        question_label: '1(a)',
+        title: 'Completing the square and vertex coordinates',
+        topic: 'Algebra & Functions',
+        max_marks: 4,
+        model_answer: '2(x − 3)² − 7; vertex (3, −7)',
+        marking_points: [
+          { code: 'B1', description: 'Factor a = 2 correctly', marks: 1 },
+          { code: 'M1', description: 'Attempt (x − 3)² form', marks: 1 },
+          { code: 'A1', description: '2(x − 3)² − 7', marks: 1 },
+          { code: 'B1', description: 'Minimum point (3, −7)', marks: 1 }
+        ],
+        examiner_notes: 'Follow through vertex from candidate completed square form.'
+      },
+      {
+        question_number: 2,
+        question_label: '2(b)',
+        title: 'Perpendicular bisector equation',
+        topic: 'Coordinate Geometry',
+        max_marks: 5,
+        model_answer: '3x + 2y − 11 = 0',
+        marking_points: [
+          { code: 'B1', description: 'Midpoint (3, 1)', marks: 1 },
+          { code: 'M1', description: 'Gradient m₁ = 2/3', marks: 1 },
+          { code: 'M1', description: 'Perpendicular gradient m₂ = −3/2', marks: 1 },
+          { code: 'M1', description: 'Use y − y₁ = m₂(x − x₁)', marks: 1 },
+          { code: 'A1', description: '3x + 2y − 11 = 0', marks: 1 }
+        ],
+        examiner_notes: 'Must be in integer form ax + by + c = 0.'
+      },
+      {
+        question_number: 3,
+        question_label: '3',
+        title: 'Stationary points via differentiation',
+        topic: 'Differentiation & Integration',
+        max_marks: 6,
+        model_answer: 'x = 2 (minimum) and x = −1 (maximum)',
+        marking_points: [
+          { code: 'M1', description: 'Differentiate polynomial terms accurately', marks: 2 },
+          { code: 'M1', description: 'Set dy/dx = 0 and solve quadratic', marks: 2 },
+          { code: 'A1', description: 'Use d²y/dx² to classify both stationary points', marks: 2 }
+        ],
+        examiner_notes: 'Accept sign-change test around dy/dx = 0.'
+      },
+      {
+        question_number: 4,
+        question_label: '4',
+        title: 'Solving trigonometric equation on [0°, 360°)',
+        topic: 'Trigonometric Identities',
+        max_marks: 5,
+        model_answer: 'θ = 30°, 150°, 210°, 330°',
+        marking_points: [
+          { code: 'M1', description: 'Reduce equation to sin²θ = 1/4', marks: 2 },
+          { code: 'A1', description: 'Principal values 30°, 150°', marks: 1 },
+          { code: 'A1', description: 'Include negative root solutions 210°, 330°', marks: 2 }
+        ],
+        examiner_notes: 'Deduct A1 if extra solutions lie outside interval.'
+      }
+    ]
+  },
+  {
+    id: 'ms-mock-Hackathon',
+    exam_board: 'Edtech Hackathon',
+    subject: 'Fun Test',
+    year: 2026,
+    term: 'Dec',
+    paper_code: '22',
+    variant: 'Testing Paper',
+    total_marks: 6,
+    is_verified: true,
+    source_type: 'preverified',
+    questions: [
+      {
+        question_number: 1,
+        question_label: '1.',
+        title: 'Are you gay?(No offense ><)',
+        topic: 'Your gender',
+        max_marks: 1,
+        model_answer: 'No, you sigma',
+        marking_points: [
+          { code: 'M1', description: 'Accept any answer words of the same effect', marks: 1 },
+        ],
+        examiner_notes: ''
+      },
+      {
+        question_number: 2,
+        question_label: '2.',
+        title: 'What is 1+66? ',
+        topic: 'Simple Mathematics',
+        max_marks: 1,
+        model_answer: '67',
+        marking_points: [
+          { code: 'M1', description: 'Accept any innotation e.g. 67!', marks: 1 },
+        ],
+        examiner_notes: ''
+      },
+      {
+        question_number: 3,
+        question_label: '3.',
+        title: 'Choose the thing human breathe?',
+        topic: 'Biology',
+        max_marks: 1,
+        model_answer: 'A',
+        marking_points: [
+          { code: 'M1', description: 'Only accept letters A,B,C,D', marks: 1 },
+        ],
+        examiner_notes: ''
+      },
+      {
+        question_number: 4,
+        question_label: '4.',
+        title: 'Write the worst handwriting ever?',
+        topic: 'English',
+        max_marks: 1,
+        model_answer: '',
+        marking_points: [
+          { code: 'M1', description: 'Accept any answer', marks: 1 },
+        ],
+        examiner_notes: 'Be espiecally accurate when scanning this. OCR test.'
+      },
+      {
+        question_number: 5,
+        question_label: '5.',
+        title: 'Are you excited for "Avenger: Doomsdays"?',
+        topic: 'Marvel',
+        max_marks: 1,
+        model_answer: 'D',
+        marking_points: [
+          { code: 'M1', description: 'Only accept letters A,B,C,D', marks: 1 },
+        ],
+        examiner_notes: ''
+      },
+      {
+        question_number: 6,
+        question_label: '6.',
+        title: 'Predict the winner.',
+        topic: 'Guessing',
+        max_marks: 1,
+        model_answer: 'Our team',
+        marking_points: [
+          { code: 'M1', description: 'Accept any answer', marks: 1 },
+        ],
+        examiner_notes: ''
+      }
+    ]
+  }
 ];
 
 function toInt(val, fallback = 0) {
