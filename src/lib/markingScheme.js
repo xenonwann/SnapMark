@@ -1771,12 +1771,12 @@ export const PREVERIFIED_SCHEMES = [
       {
         question_number: 1,
         question_label: '1.',
-        title: 'Are you gay?(No offense ><)',
-        topic: 'Your gender',
+        title: 'Who discovered gravity?',
+        topic: 'History',
         max_marks: 1,
-        model_answer: 'No, you sigma',
+        model_answer: 'Issac Newton',
         marking_points: [
-          { code: 'M1', description: 'Accept any answer words of the same effect', marks: 1 },
+          { code: 'M1', description: 'Accept Issac or Newton', marks: 1 },
         ],
         examiner_notes: ''
       },
